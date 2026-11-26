@@ -249,14 +249,14 @@ know.
 
 | # | What | Notes |
 | --- | --- | --- |
-| 7.1 | `nx outdated` | Both tiers, from cached metadata and the newest catalog, no network: `↑ name old → new`. A dry run of `nx upgrade`'s plan. |
+| 7.1 | ~~`nx outdated`~~ *Done (`outdated.rs`).* | Both tiers, from cached metadata and the newest catalog, no network: `↑ name old → new`. A dry run of `nx upgrade`'s plan. |
 | 7.2 | `--json` | On `list`, `search`, `info`, `status`, `outdated`; from the plain data the `render` functions already take. |
 | 7.3 | `nx try <pkg> [-- cmd]` | A tool-tier package without installing it: evaluate, realise, run, no generation. A host-tier package is refused (it needs a merge). |
 | 7.4 | `nx which <command>` | Which package provides a command in either tier: `primary.xml`'s files in bin directories, the catalog's `mainProgram`. |
 | 7.5 | Processes using replaced files | After a host-tier change, list processes that map deleted files under `/usr` (`/proc/*/maps`), as `dnf needs-restarting` does. Known limit of 1.0. |
 | 7.6 | Man pages and completions of tools | Link a tool's `share/man` and its bash, fish and zsh completions into the generation (`current/share/…`) and add that directory to the shell snippets (and to `MANPATH` without replacing the default). They are data, not libraries: invariant "one ABI per process" holds. Known limit of 1.0. |
 | 7.7 | RPM names in `nx add` completion | `nx sync --refresh` writes one name list per repo; completion reads it. Known limit of 1.0. |
-| 7.8 | Prefetch nixexprs | `nx sync --refresh` fetches the newest release's `nixexprs.tar.xz`, so the first `nx add` after the weekly pin move doesn't wait for it (34 s on the VM). Left over from M6. |
+| 7.8 | ~~Prefetch nixexprs~~ *Done (`tool::prefetch`).* | `nx sync --refresh` fetches the newest release's `nixexprs.tar.xz`, so the first `nx add` after the weekly pin move doesn't wait for it (34 s on the VM). Left over from M6. |
 | 7.9 | COPR chroot check before a rebase | When the staged image's `VERSION_ID` differs, check each added COPR for that release's chroot and name the missing ones in the notification before the reboot. |
 | 7.10 | COPR key rotation | `nx add`/`upgrade` show the old and new fingerprints and the exact `nx repo add <repo> --new-key` to run. |
 | 7.11 | ~~Refresh expired metadata instead of warning~~ *Done.* | Today every command warns `metadata for updates, updates-archive is out of date; --refresh updates it`, nearly always: `updates` sets `metadata_expire=6h` and `nx-refresh.timer` runs daily. Commands that change the manifest (`add`, `remove`, `upgrade`, `apply`, `repo`) load with `Refresh::IfStale` (already in `nx-rpm`): a repo past its expiry costs one `repomd.xml` fetch, and `primary` only when it changed. Reads (`search`, `info`, `list`, `why`) stay local and instant (invariant 7, performance rule 1); the timer runs every 6 h so they rarely see old metadata, and they warn only when the cache is older than a day or the last refresh failed. Offline, an expired repo falls back to its cache with the existing `using cached metadata` warning. |

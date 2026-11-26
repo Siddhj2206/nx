@@ -20,6 +20,7 @@ mod keys;
 mod list;
 mod live;
 mod notify;
+mod outdated;
 mod problems;
 mod remove;
 mod repo;
@@ -121,6 +122,8 @@ enum Command {
         #[command(flatten)]
         metadata: Metadata,
     },
+    /// what nx upgrade would move, from what is cached; no network
+    Outdated,
     /// installed packages
     #[command(visible_alias = "ls")]
     List,
@@ -356,6 +359,7 @@ fn main() -> ExitCode {
                 metadata.refresh(nx_rpm::Refresh::IfStale),
             )
         }),
+        Command::Outdated => machine().and_then(|m| outdated::run(&mut ui, &m)),
         Command::List => list::run(&mut ui),
         Command::Generations { all } => generations::run(&mut ui, &RpmOstree, &host::state(), all),
         Command::Rollback {
