@@ -131,33 +131,40 @@ impl Outcome {
 /// request, unlike a network or cache error. `nx sync` leaves such a
 /// package out; anything else fails it.
 #[derive(Debug)]
-pub struct Unresolvable(pub Problem);
+pub struct Unresolvable {
+    pub problem: Problem,
+    /// The specs the solver's problems involve (`Unsolved::involved`).
+    pub involved: Vec<String>,
+}
 
 impl Unresolvable {
     /// `specs` didn't resolve, for the solver's `problems`: the first few
     /// are reasons, the rest for `-v`.
-    fn new(specs: &[&str], problems: Vec<String>) -> Self {
+    fn new(specs: &[&str], unsolved: nx_rpm::Unsolved) -> Self {
         const SHOWN: usize = 4;
         let headline = match specs {
             [] => "the host tier doesn't resolve".to_owned(),
             s if s.len() <= 3 => format!("can't resolve {}", s.join(" ")),
             s => format!("can't resolve the manifest's {} host packages", s.len()),
         };
-        let mut problems = problems;
+        let mut problems = unsolved.problems;
         let rest = problems.split_off(problems.len().min(SHOWN));
-        Self(Problem::new(headline).reasons(problems).more(rest))
+        Self {
+            problem: Problem::new(headline).reasons(problems).more(rest),
+            involved: unsolved.involved,
+        }
     }
 }
 
 impl std::fmt::Display for Unresolvable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+        self.problem.fmt(f)
     }
 }
 
 impl std::error::Error for Unresolvable {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.0)
+        Some(&self.problem)
     }
 }
 

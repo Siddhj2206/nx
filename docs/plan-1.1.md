@@ -197,7 +197,7 @@ narinfo fetches go through `nx-http`'s `Http` trait, as `nx-rpm`'s do.
 `session_tests.rs` then runs a tool-tier change that evaluates something
 new, with a fake `Nix` and recorded catalog and narinfo fixtures.
 
-**5.3 Audit 21: one solve per sync.** Solve the whole manifest; only when
+**~~5.3 Audit 21: one solve per sync.~~** *Done (`nx_rpm::Unsolved::involved`; the VM timing is still to take).* Solve the whole manifest; only when
 it fails, re-solve alone the specs `Problems::involved` names, not every
 spec. Measure `nx sync` before and after on a manifest of 30 packages.
 

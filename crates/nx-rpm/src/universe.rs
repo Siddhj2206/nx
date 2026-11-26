@@ -74,7 +74,17 @@ pub struct Universe {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Plan {
     Install(Vec<Planned>),
-    Problems(Vec<String>),
+    Problems(Unsolved),
+}
+
+/// Why a plan failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsolved {
+    /// The solver's explanation, one string per problem.
+    pub problems: Vec<String>,
+    /// The specs whose packages the problems name, or that match nothing:
+    /// the ones to try alone. Empty when the problems name none of them.
+    pub involved: Vec<String>,
 }
 
 /// One package of a plan.
@@ -285,6 +295,7 @@ impl Universe {
         let solv: Vec<&str> = for_pool.iter().map(String::as_str).collect();
         let favored = self.locked_ids(locked)?;
         let mut problems = Vec::new();
+        let mut in_problems = Vec::new();
         for _ in 0..=KOJI_ROUNDS {
             let hidden: Vec<SolvableId> = self.hidden.iter().copied().collect();
             let involved = match self.pool.install(&solv, &hidden, &favored)? {
@@ -294,6 +305,7 @@ impl Universe {
                 }
                 Solution::Problems(p) => {
                     problems = p.messages;
+                    in_problems.clone_from(&p.involved);
                     p.involved
                 }
             };
@@ -314,7 +326,30 @@ impl Universe {
             }
             self.pool.prepare();
         }
-        Ok(Plan::Problems(self.blame_skipped(problems)))
+        let involved = self.involved_specs(specs, &solv, &in_problems)?;
+        Ok(Plan::Problems(Unsolved {
+            problems: self.blame_skipped(problems),
+            involved,
+        }))
+    }
+
+    /// The specs whose matches are among the packages a failed solve's
+    /// problems name, and the specs that match nothing at all.
+    fn involved_specs(
+        &self,
+        specs: &[&str],
+        solv: &[&str],
+        in_problems: &[SolvableId],
+    ) -> Result<Vec<String>> {
+        let in_problems: HashSet<SolvableId> = in_problems.iter().copied().collect();
+        let mut involved = Vec::new();
+        for (spec, for_pool) in specs.iter().zip(solv) {
+            let matches = self.pool.select(for_pool)?;
+            if matches.is_empty() || matches.iter().any(|id| in_problems.contains(id)) {
+                involved.push((*spec).to_owned());
+            }
+        }
+        Ok(involved)
     }
 
     /// A spec as the pool reads it: `foo@copr:owner/project` names the repo
@@ -724,6 +759,36 @@ mod tests {
     }
 
     #[test]
+    fn problems_name_only_the_specs_they_involve() -> Result<()> {
+        let broken = r#"<package type="rpm"><name>broken</name><arch>x86_64</arch>
+<version epoch="0" ver="1" rel="1.fc45"/><summary>s</summary><location href="b.rpm"/>
+<format><rpm:sourcerpm>broken-1-1.fc45.src.rpm</rpm:sourcerpm>
+<rpm:provides><rpm:entry name="broken"/></rpm:provides>
+<rpm:requires><rpm:entry name="libgone.so.1()(64bit)"/></rpm:requires></format></package>"#;
+        let mut u = load(
+            "involved",
+            vec![
+                ("@image", vec![pkg("wayland", "1.24", "x86_64", "wayland")]),
+                (
+                    "updates",
+                    vec![pkg("weston", "15", "x86_64", "weston"), broken.to_owned()],
+                ),
+            ],
+        )?;
+        let Plan::Problems(p) = u.plan(&["weston", "broken"], &[], &mut no_koji)? else {
+            panic!("broken should not resolve");
+        };
+        assert_eq!(p.involved, ["broken"], "{:?}", p.problems);
+        // A spec that matches nothing is the only problem libsolv reports
+        // while it is there: callers try again without it.
+        let Plan::Problems(p) = u.plan(&["weston", "broken", "nope"], &[], &mut no_koji)? else {
+            panic!("nope should not resolve");
+        };
+        assert_eq!(p.involved, ["nope"]);
+        Ok(())
+    }
+
+    #[test]
     fn problems_blame_skipped_repos() -> Result<()> {
         let mut u = universe("skipped")?;
         u.skipped.push(Skipped {
@@ -733,8 +798,9 @@ mod tests {
         let Plan::Problems(p) = u.plan(&["nope"], &[], &mut no_koji)? else {
             panic!("nope should not resolve");
         };
+        assert_eq!(p.involved, ["nope"]);
         assert_eq!(
-            p.last().map(String::as_str),
+            p.problems.last().map(String::as_str),
             Some("fedora could not be loaded (see above); try again")
         );
         Ok(())

@@ -344,10 +344,11 @@ fn build(
     Ok(Some(number))
 }
 
-/// Resolves the manifest; if it won't resolve as a whole, resolves each
-/// package alone and leaves out the ones that fail, with a warning. Better
-/// that than no host tier for an image: the others still come up. If no
-/// single package is at fault (two conflict), the original error stands.
+/// Resolves the manifest; if it won't resolve as a whole, resolves alone
+/// each package the solver's problems involve and leaves out the ones that
+/// fail, with a warning. Better that than no host tier for an image: the
+/// others still come up. If no single package is at fault (two conflict),
+/// the original error stands.
 fn resolve_what_fits(
     ui: &mut Ui,
     session: &mut Session,
@@ -357,22 +358,42 @@ fn resolve_what_fits(
         Ok(resolved) => return Ok((resolved, Vec::new())),
         Err(e) => e,
     };
-    let (mut kept, mut skipped) = (Vec::new(), Vec::new());
-    for spec in specs {
-        match session.resolve(ui, std::slice::from_ref(spec)) {
-            Ok(_) => kept.push(spec.clone()),
-            // Only a problem with the package itself: not the network's.
-            Err(e) if e.downcast_ref::<Unresolvable>().is_none() => return Err(e),
-            Err(e) => {
-                ui.warn(format_args!("leaving out {spec}: {}", first_line(&e)));
-                skipped.push(spec.clone());
+    let mut skipped: Vec<String> = Vec::new();
+    let mut failure = whole;
+    // Each round leaves out at least one package, or stops: a package that
+    // matches nothing can hide the problems of the others until it is out.
+    let resolved = loop {
+        let involved = match failure.downcast_ref::<Unresolvable>() {
+            // Only a problem with the packages themselves: not the network's.
+            None => return Err(failure),
+            Some(u) => u.involved.clone(),
+        };
+        let kept: Vec<String> = specs
+            .iter()
+            .filter(|s| !skipped.contains(s))
+            .cloned()
+            .collect();
+        let before = skipped.len();
+        for spec in suspects(&kept, &involved) {
+            match session.resolve(ui, std::slice::from_ref(spec)) {
+                Ok(_) => {}
+                Err(e) if e.downcast_ref::<Unresolvable>().is_none() => return Err(e),
+                Err(e) => {
+                    ui.warn(format_args!("leaving out {spec}: {}", first_line(&e)));
+                    skipped.push(spec.clone());
+                }
             }
         }
-    }
-    // Nothing fits: not a host tier, and no one package to blame.
-    if skipped.is_empty() || kept.is_empty() {
-        return Err(whole);
-    }
+        let kept: Vec<String> = kept.into_iter().filter(|s| !skipped.contains(s)).collect();
+        // No one package to blame (two conflict), or none left.
+        if skipped.len() == before || kept.is_empty() {
+            return Err(failure);
+        }
+        match session.resolve(ui, &kept) {
+            Ok(resolved) => break resolved,
+            Err(e) => failure = e,
+        }
+    };
     session.journal().fallback(
         Fallback::PartialResolve,
         &format!(
@@ -380,10 +401,18 @@ fn resolve_what_fits(
             skipped.join(", ")
         ),
     );
-    let resolved = session
-        .resolve(ui, &kept)
-        .context("the rest of the manifest doesn't resolve either")?;
     Ok((resolved, skipped))
+}
+
+/// The specs to try alone after the whole manifest failed: the ones the
+/// problems involve, or every one when the problems name none.
+fn suspects<'a>(specs: &'a [String], involved: &[String]) -> Vec<&'a String> {
+    let named: Vec<&String> = specs.iter().filter(|s| involved.contains(s)).collect();
+    if named.is_empty() {
+        specs.iter().collect()
+    } else {
+        named
+    }
 }
 
 /// What `nx status` and `nx notify` say about a failure: its headline.
@@ -418,6 +447,15 @@ fn same_as(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_involved_specs_are_tried_alone() {
+        let specs: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+        assert_eq!(suspects(&specs, &["b".into()]), [&specs[1]]);
+        // The problems name none of them: every one is a suspect.
+        assert_eq!(suspects(&specs, &[]).len(), 3);
+        assert_eq!(suspects(&specs, &["zzz".into()]).len(), 3);
+    }
     use nx_core::Deployments;
 
     const STATUS: &str = include_str!("../../nx-core/tests/fixtures/rpm-ostree-status.json");

@@ -71,7 +71,7 @@ pub fn check(machine: &Machine, generation: &Generation) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let all = match plan {
         Plan::Install(all) => all,
-        Plan::Problems(problems) => return Err(problems.join("; ")),
+        Plan::Problems(u) => return Err(u.problems.join("; ")),
     };
     let have: HashSet<&str> = locked.iter().map(String::as_str).collect();
     let moved: Vec<String> = all

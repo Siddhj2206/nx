@@ -18,7 +18,7 @@ pub use nx_solv::Package;
 pub use packages::{Relative, RepoKeys, download, download_all, keyring, koji};
 pub use repo::{Repo, Vars};
 pub use repomd::{Checksum, DataFile, Metalink, Repomd};
-pub use universe::{Options, Plan, Planned, Universe};
+pub use universe::{Options, Plan, Planned, Universe, Unsolved};
 
 /// Errors from reading repo definitions and metadata.
 #[derive(Debug, thiserror::Error)]
