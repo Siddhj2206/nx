@@ -648,6 +648,7 @@ impl<'m> Session<'m> {
                 lock: &lock,
                 image_root: &image_root,
                 os_id: &self.machine.release.id,
+                sysext_level: self.machine.release.get("SYSEXT_LEVEL"),
                 image_has: &|name| self.universe.in_image(name),
                 shim: shim.as_deref(),
                 share: &share,

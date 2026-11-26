@@ -144,7 +144,7 @@ by tester.
 
 ## Phase 3: systemd enforces the image binding
 
-**3.1 `SYSEXT_LEVEL`.** Neptuno sets `SYSEXT_LEVEL=<IMAGE_VERSION>` in its
+**~~3.1 `SYSEXT_LEVEL`.~~** *Done on nx's side (`Spec::sysext_level`, `Layout::relevel`; VM: a mismatched level isn't merged). Neptuno still has to set `SYSEXT_LEVEL` in its os-release.* Neptuno sets `SYSEXT_LEVEL=<IMAGE_VERSION>` in its
 os-release; nx writes the same into `extension-release.nx`. systemd then
 refuses a generation built for another image even if nx's own check is
 wrong. When the compatibility check passes an older generation at boot,

@@ -220,6 +220,7 @@ mod tests {
             file_contexts: None,
             image: nx_activate::Image::None,
             nix_conf: None,
+            relevel: false,
         };
         Ok((tmp, layout))
     }

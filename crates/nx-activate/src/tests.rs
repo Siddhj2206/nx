@@ -73,6 +73,7 @@ fn layout(tmp: &Tmp, selinux: bool) -> std::io::Result<Layout> {
         file_contexts: selinux.then_some(contexts),
         image: Image::None,
         nix_conf: None,
+        relevel: false,
     })
 }
 
@@ -430,7 +431,48 @@ fn validation_refuses_what_root_must_not_merge() -> Result<()> {
         .join("generations/1/sysext")
         .join(EXTENSION_RELEASE);
     std::fs::write(&release, "ID=fedora\nVERSION_ID=44\n").map_err(io)?;
-    assert!(refused(&l, &only_uid()).contains("extends fedora 44"));
+    assert!(refused(&l, &only_uid()).contains("extends fedora VERSION_ID 44"));
+
+    // With SYSEXT_LEVEL in the image, the extension's level is compared,
+    // as systemd-sysext does: one built for another image is refused.
+    std::fs::write(
+        l.root.join("usr/lib/os-release"),
+        "ID=fedora\nVERSION_ID=45\nSYSEXT_LEVEL=45.20261117\n",
+    )
+    .map_err(io)?;
+    std::fs::write(
+        &release,
+        "ID=fedora\nVERSION_ID=45\nSYSEXT_LEVEL=45.20261110\n",
+    )
+    .map_err(io)?;
+    assert!(
+        refused(&l, &only_uid())
+            .contains("SYSEXT_LEVEL 45.20261110, this system is fedora SYSEXT_LEVEL 45.20261117")
+    );
+    // nx select's compatibility pick: root's copy takes this image's level,
+    // the generation keeps its own.
+    let mut boot = l.clone();
+    boot.relevel = true;
+    let valid = validate(&boot, 1, &only_uid())?;
+    let copied = std::fs::read_to_string(valid.sysext.join(EXTENSION_RELEASE)).map_err(io)?;
+    assert_eq!(
+        copied,
+        "ID=fedora\nVERSION_ID=45\nSYSEXT_LEVEL=45.20261117\n"
+    );
+    assert!(
+        std::fs::read_to_string(&release)
+            .map_err(io)?
+            .contains("45.20261110")
+    );
+    let _ = std::fs::remove_dir_all(&valid.sysext);
+    // A generation from before 1.1, without a level: VERSION_ID decides.
+    std::fs::write(&release, "ID=fedora\nVERSION_ID=45\n").map_err(io)?;
+    validate(&l, 1, &only_uid())?;
+    std::fs::write(
+        l.root.join("usr/lib/os-release"),
+        "ID=fedora\nVERSION_ID=45\n",
+    )
+    .map_err(io)?;
 
     // A generation that doesn't exist, or whose tree is a symlink.
     assert!(matches!(

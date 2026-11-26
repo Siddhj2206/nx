@@ -120,6 +120,12 @@ hard way.
   copy and on opened descriptors, not on the generation. Don't chown the
   store instead: with `fs.protected_hardlinks=1` the next build couldn't
   hardlink files it doesn't own.
+- With `SYSEXT_LEVEL` in the extension-release, systemd-sysext compares it
+  with the image's and ignores `VERSION_ID`; an image without a level then
+  refuses the extension. Only `nx select`'s compatibility pick rewrites the
+  level, in root's copy (`Layout::relevel`); nxd never does. A test of it
+  in the VM needs a bind-mounted `/usr/lib/os-release` and `systemd-sysext
+  refresh --always-refresh=yes` (a plain refresh skips "no change").
 - systemd-sysext finds nx through the symlink `/var/lib/extensions/nx`
   (its boot-time search path), not `/run/extensions`. A generation's
   extension directory must be named `nx` when merged: its release file is

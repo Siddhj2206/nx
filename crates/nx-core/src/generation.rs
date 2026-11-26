@@ -231,6 +231,10 @@ pub struct Spec<'a> {
     pub image_root: &'a Path,
     /// The image's os-release `ID`, for the extension-release file.
     pub os_id: &'a str,
+    /// The image's os-release `SYSEXT_LEVEL`, if it has one (Neptuno sets
+    /// its image version): written into the extension-release file, so
+    /// systemd-sysext itself refuses the generation on another image.
+    pub sysext_level: Option<&'a str>,
     /// Whether the image has a package of this name: a trigger watching it
     /// can fire.
     pub image_has: &'a dyn Fn(&str) -> bool,
@@ -374,10 +378,11 @@ pub fn build(state: &State, _lock: &state::Lock, spec: &Spec) -> Result<Built> {
     write_tool_tier(&tmp, spec)?;
 
     let release = sysext.join(EXTENSION_RELEASE);
-    write(
-        &release,
-        &format!("ID={}\nVERSION_ID={}\n", spec.os_id, spec.lock.release),
-    )?;
+    let mut text = format!("ID={}\nVERSION_ID={}\n", spec.os_id, spec.lock.release);
+    if let Some(level) = spec.sysext_level {
+        text.push_str(&format!("SYSEXT_LEVEL={level}\n"));
+    }
+    write(&release, &text)?;
     let manifest_path = tmp.join("manifest.toml");
     let lock_path = tmp.join("lock.toml");
     write(&manifest_path, &spec.manifest.to_toml()?)?;
@@ -953,6 +958,7 @@ mod tests {
             lock,
             image_root,
             os_id: "fedora",
+            sysext_level: None,
             image_has: &|_| false,
             shim: None,
             share: &[],
@@ -1084,7 +1090,14 @@ mod tests {
         let root = image(&tmp, &["usr/lib64/libxkbcommon.so.0"])?;
         let manifest = Manifest::default();
         let guard = state.lock()?;
-        let built = build(&state, &guard, &spec(&manifest, &lock, &root))?;
+        let built = build(
+            &state,
+            &guard,
+            &Spec {
+                sysext_level: Some("45.20261117"),
+                ..spec(&manifest, &lock, &root)
+            },
+        )?;
         let g = &built.generation;
         assert_eq!(g.number, 1);
         assert_eq!(built.outside_usr, Vec::<String>::new());
@@ -1105,7 +1118,7 @@ mod tests {
         );
         assert_eq!(
             std::fs::read_to_string(sysext.join(EXTENSION_RELEASE)).ok(),
-            Some("ID=fedora\nVERSION_ID=45\n".into())
+            Some("ID=fedora\nVERSION_ID=45\nSYSEXT_LEVEL=45.20261117\n".into())
         );
         assert_eq!(g.lock, lock);
         assert_eq!(state.current_number()?, None);

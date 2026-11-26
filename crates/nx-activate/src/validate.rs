@@ -98,6 +98,9 @@ pub fn validate(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> 
             }
             Image::Unreadable(why) => return Err(format!("can't read the booted image: {why}")),
         }
+        if layout.relevel {
+            relevel(layout, &copy)?;
+        }
         check_release(layout, &copy)
     });
     if let Err(why) = checked {
@@ -252,7 +255,8 @@ pub(crate) fn prune(layout: &Layout, keep: Option<&Path>) {
 }
 
 /// The extension must declare the system it extends, or systemd-sysext
-/// would refuse the merge half-way through.
+/// would refuse the merge half-way through. As systemd-sysext compares:
+/// `ID`, then `SYSEXT_LEVEL` when the extension has one, else `VERSION_ID`.
 fn check_release(layout: &Layout, sysext: &Path) -> Result<(), String> {
     let text = std::fs::read_to_string(sysext.join(EXTENSION_RELEASE))
         .map_err(|e| format!("no extension-release.nx: {e}"))?;
@@ -262,16 +266,42 @@ fn check_release(layout: &Layout, sysext: &Path) -> Result<(), String> {
             .map(str::trim)
     };
     let system = OsRelease::read(&layout.root).map_err(|e| format!("reading os-release: {e}"))?;
-    if value("ID") != Some(system.id.as_str())
-        || value("VERSION_ID") != Some(system.version_id.as_str())
-    {
+    let (key, system_value) = match value("SYSEXT_LEVEL") {
+        Some(_) => ("SYSEXT_LEVEL", system.get("SYSEXT_LEVEL")),
+        None => ("VERSION_ID", Some(system.version_id.as_str())),
+    };
+    if value("ID") != Some(system.id.as_str()) || value(key) != system_value {
         return Err(format!(
-            "it extends {} {}, this system is {} {}",
+            "it extends {} {} {}, this system is {} {} {}",
             value("ID").unwrap_or("?"),
-            value("VERSION_ID").unwrap_or("?"),
+            key,
+            value(key).unwrap_or("?"),
             system.id,
-            system.version_id
+            key,
+            system_value.unwrap_or("unset")
         ));
     }
     Ok(())
+}
+
+/// Gives root's copy this system's `SYSEXT_LEVEL` (see [`Layout::relevel`]).
+/// The copy is root's; the generation is left as it was built.
+fn relevel(layout: &Layout, copy: &Path) -> Result<(), String> {
+    let system = OsRelease::read(&layout.root).map_err(|e| format!("reading os-release: {e}"))?;
+    let Some(level) = system.get("SYSEXT_LEVEL") else {
+        return Ok(());
+    };
+    let path = copy.join(EXTENSION_RELEASE);
+    let text =
+        std::fs::read_to_string(&path).map_err(|e| format!("no extension-release.nx: {e}"))?;
+    let mut out: String = text
+        .lines()
+        .filter(|l| !l.starts_with("SYSEXT_LEVEL="))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    out.push_str(&format!("SYSEXT_LEVEL={level}\n"));
+    let tmp = path.with_extension("relevel");
+    std::fs::write(&tmp, out)
+        .and_then(|()| std::fs::rename(&tmp, &path))
+        .map_err(|e| format!("writing {}: {e}", path.display()))
 }

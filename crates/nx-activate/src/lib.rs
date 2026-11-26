@@ -69,6 +69,11 @@ pub struct Layout {
     /// Nix's configuration directory (`/etc/nix`), where nx 1.0 listed
     /// extra caches ([`nixconf`]); `None` when Nix isn't installed.
     pub nix_conf: Option<PathBuf>,
+    /// Whether root's copy takes this system's `SYSEXT_LEVEL`: only at boot,
+    /// for a generation built for another image that `nx select`'s
+    /// compatibility check passed. Never for a request: then a generation
+    /// for another image is refused, as systemd-sysext would.
+    pub relevel: bool,
 }
 
 /// Where to check an extension for files that would hide the image's.
@@ -94,6 +99,7 @@ impl Layout {
             file_contexts: file_contexts(Path::new("/")),
             image: Image::None,
             nix_conf: Some(PathBuf::from("/etc/nix")).filter(|d| d.join("nix.conf").is_file()),
+            relevel: false,
         }
     }
 
