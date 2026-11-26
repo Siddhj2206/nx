@@ -152,7 +152,8 @@ impl Tier {
             attrs.join(", "),
             self.release.version()
         ));
-        eval::evaluate(nix, &self.release.nixexprs(), system, attrs).context("evaluating nixpkgs")
+        let source = source_of(nix, &self.cache, &self.release);
+        eval::evaluate(nix, &source, system, attrs).context("evaluating nixpkgs")
     }
 
     /// What realising `tool` takes: the closure of what isn't in the store
@@ -323,6 +324,81 @@ fn realise_failed(built: &[String]) -> String {
             "no build of them"
         }
     )
+}
+
+/// Where `release`'s nixpkgs is evaluated from: the store path `nx sync
+/// --refresh` fetched it to ([`prefetch`]) while the store has it, else
+/// its `nixexprs.tar.xz`, which Nix downloads first.
+pub fn source_of(nix: &dyn Nix, cache: &Path, release: &Release) -> String {
+    std::fs::read_link(nixexprs_link(cache, release))
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_owned))
+        .filter(|p| nx_nix::is_store_path(p) && nix.has(p))
+        .unwrap_or_else(|| release.nixexprs())
+}
+
+/// The GC root of `release`'s prefetched nixpkgs, beside its catalog.
+fn nixexprs_link(cache: &Path, release: &Release) -> PathBuf {
+    cache.join(format!("nixexprs-{}", release.rev))
+}
+
+/// What the refresh timer does for the tool tier (plan 1.1, 7.8): the
+/// channel's current release's catalog (for `nx outdated` and search), and
+/// the pinned and current releases' nixpkgs in the store, rooted under
+/// `cache`, so the first `nx add` after the pin moves doesn't wait on a
+/// 40 MB download. Other releases' catalogs and roots go.
+pub fn prefetch(
+    ui: &mut Ui,
+    http: &dyn Http,
+    nix: &dyn Nix,
+    cache: &Path,
+    pinned_to: Option<&LockedTool>,
+) -> Result<()> {
+    ui.step("asking the nixpkgs channel for its current release");
+    let latest = nx_nix::channel::latest(http).context("finding the current nixpkgs release")?;
+    let version = latest.version().to_owned();
+    let err = &mut ui.err;
+    Catalog::ensure(http, cache, &latest, &mut || {
+        err.fetched(&format!("nixpkgs {version} package list"), "");
+    })
+    .context("loading the nixpkgs package list")?;
+    let mut keep = vec![latest];
+    if let Some(t) = pinned_to.filter(|t| !t.rev.is_empty() && t.rev != keep[0].rev) {
+        keep.push(pinned(t));
+    }
+    for release in &keep {
+        let link = nixexprs_link(cache, release);
+        if source_of(nix, cache, release) != release.nixexprs() {
+            continue;
+        }
+        ui.err
+            .fetched(&format!("nixpkgs {}", release.version()), "nixexprs.tar.xz");
+        let path = eval::prefetch(nix, &release.nixexprs())
+            .with_context(|| format!("fetching nixpkgs {}", release.version()))?;
+        let _ = std::fs::remove_file(&link);
+        nx_nix::nix::add_roots(nix, &[path], &link)
+            .with_context(|| format!("rooting nixpkgs {}", release.version()))?;
+    }
+    prune(cache, &keep);
+    Ok(())
+}
+
+/// Removes the catalogs and nixpkgs roots of releases not in `keep`.
+fn prune(cache: &Path, keep: &[Release]) {
+    let Ok(entries) = std::fs::read_dir(cache) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let rev = name
+            .strip_prefix("catalog-")
+            .or_else(|| name.strip_prefix("nixexprs-"));
+        if let Some(rev) = rev
+            && !keep.iter().any(|r| r.rev == rev)
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// The catalog for a command that only reads (search, info): at the pinned

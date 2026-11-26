@@ -40,12 +40,22 @@ pub fn run(
     if refresh != Refresh::IfMissing {
         // The refresh timer: fill the cache first, so what follows (and the
         // next `nx add`) answers from it.
-        let manifest = Generation::current(&host::state())
-            .ok()
-            .flatten()
-            .map(|g| g.manifest)
+        let current = Generation::current(&host::state()).ok().flatten();
+        let manifest = current
+            .as_ref()
+            .map(|g| g.manifest.clone())
             .unwrap_or_default();
         host::load(ui, machine, refresh, &manifest)?;
+        // The tool tier's next release, ahead of the commands that need it.
+        if nix.available() && !manifest.tool.packages.is_empty() {
+            let pinned = current.as_ref().and_then(|g| g.lock.tool.as_ref());
+            let fetched = host::cache_dir_for(&host::state()).and_then(|cache| {
+                crate::tool::prefetch(ui, &nx_rpm::Ureq::new(), nix, &cache.join("nix"), pinned)
+            });
+            if let Err(e) = fetched {
+                ui.warn_error("the next nixpkgs release isn't fetched ahead", &e);
+            }
+        }
     }
     let done = deployed(ui, machine, &host::state(), refresh, rebuild)?;
     for &(role, number) in &done.built {

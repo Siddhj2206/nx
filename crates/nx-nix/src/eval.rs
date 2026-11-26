@@ -130,6 +130,32 @@ pub fn evaluate(
     parse(&out)
 }
 
+/// Fetches and unpacks a release's `nixexprs.tar.xz` (`url`) into the
+/// store ahead of an evaluation, and returns its store path. Evaluating
+/// that path needs no download, whoever fetched it: Nix's own tarball cache
+/// is per user. Unrooted: the caller roots it.
+pub fn prefetch(nix: &dyn Nix, url: &str) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Answer {
+        #[serde(rename = "storePath")]
+        store_path: String,
+    }
+    let args = ["store", "prefetch-file", "--json", "--unpack", url].map(String::from);
+    let out = nix.run(&args, &mut |_| {})?;
+    let answer: Answer = serde_json::from_str(&out).map_err(|e| {
+        Error::Nix(format!(
+            "unexpected answer from nix store prefetch-file: {e}"
+        ))
+    })?;
+    if !crate::is_store_path(&answer.store_path) {
+        return Err(Error::Nix(format!(
+            "nix store prefetch-file answered {}, not a store path",
+            answer.store_path
+        )));
+    }
+    Ok(answer.store_path)
+}
+
 fn parse(json: &str) -> Result<BTreeMap<String, Evaluated>> {
     let raw: BTreeMap<String, Raw> = serde_json::from_str(json)
         .map_err(|e| Error::Nix(format!("unexpected answer from nix eval: {e}")))?;
@@ -192,6 +218,25 @@ mod tests {
             args[0][..4],
             ["eval", "--json", "--file", "nixexprs.tar.xz"]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn prefetch_reads_the_store_path() -> Result<()> {
+        // What the VM's Nix 2.35 answered (plan 1.1, 7.8).
+        let nix = Fake::answering(
+            r#"{"hash":"sha256-3Xq+XlDu5l+UJ0cc+Jigs84+tz7Qu92NgXVHgJwC52M=","storePath":"/nix/store/xb2n5597bnrhjvzh0xvdawyg75jj2vfr-nixexprs.tar.xz"}"#,
+        );
+        let path = prefetch(&nix, "https://r.test/nixexprs.tar.xz")?;
+        assert_eq!(
+            path,
+            "/nix/store/xb2n5597bnrhjvzh0xvdawyg75jj2vfr-nixexprs.tar.xz"
+        );
+        assert_eq!(
+            nix.calls()[0][..4],
+            ["store", "prefetch-file", "--json", "--unpack"]
+        );
+        assert!(prefetch(&Fake::answering(r#"{"storePath":"/etc"}"#), "u").is_err());
         Ok(())
     }
 

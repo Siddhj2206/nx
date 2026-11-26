@@ -575,3 +575,68 @@ fn a_change_refreshes_expired_metadata_and_a_read_mentions_it_after_a_day() -> R
     assert_eq!(load(Refresh::IfMissing)?, "");
     Ok(())
 }
+
+/// `nix` that answers `store prefetch-file` with a path it makes under its
+/// root, and links `--out-link` as `nix build` would.
+struct PrefetchNix {
+    root: PathBuf,
+    calls: std::cell::RefCell<Vec<String>>,
+}
+
+impl nx_nix::Nix for PrefetchNix {
+    fn run(&self, args: &[String], _: &mut dyn FnMut(&str)) -> nx_nix::Result<String> {
+        self.calls.borrow_mut().push(args.join(" "));
+        let io = nx_nix::Error::Spawn;
+        match args.first().map(String::as_str) {
+            Some("store") => {
+                let path = "/nix/store/xb2n5597bnrhjvzh0xvdawyg75jj2vfr-nixexprs.tar.xz";
+                std::fs::create_dir_all(self.on_disk(path)).map_err(io)?;
+                Ok(format!(r#"{{"hash":"sha256-x","storePath":"{path}"}}"#))
+            }
+            Some("build") => {
+                let link = &args[2];
+                std::os::unix::fs::symlink(&args[3], link).map_err(io)?;
+                Ok(String::new())
+            }
+            _ => Ok(String::new()),
+        }
+    }
+
+    fn root(&self) -> &Path {
+        &self.root
+    }
+}
+
+/// The refresh timer fetches the current release's package list and its
+/// nixpkgs into the store, rooted; an evaluation then reads the store
+/// path, and the next refresh fetches nothing again.
+#[test]
+fn the_refresh_fetches_the_next_nixpkgs_ahead() -> Result<()> {
+    let f = Fixture::new("prefetch")?;
+    let (http, release, _) = recorded_nixpkgs()?;
+    let nix = PrefetchNix {
+        root: f.dir.join("nix-root"),
+        calls: Default::default(),
+    };
+    let cache = f.dir.join("cache");
+    std::fs::create_dir_all(&cache)?;
+    std::fs::write(cache.join("catalog-old"), "")?;
+    let mut ui = ui();
+    crate::tool::prefetch(&mut ui, &http, &nix, &cache, None)?;
+    let calls = nix.calls.borrow().clone();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(calls[0].ends_with(&format!("--unpack {release}/nixexprs.tar.xz")));
+    assert!(!cache.join("catalog-old").exists());
+    let rev = std::fs::read_to_string(nixpkgs("git-revision"))?
+        .trim()
+        .to_owned();
+    assert!(cache.join(format!("catalog-{rev}")).is_file());
+    let tier = crate::tool::Tier::open(&mut ui, &http, cache.clone(), None, false)?;
+    assert_eq!(
+        crate::tool::source_of(&nix, &cache, &tier.release),
+        "/nix/store/xb2n5597bnrhjvzh0xvdawyg75jj2vfr-nixexprs.tar.xz"
+    );
+    crate::tool::prefetch(&mut ui, &http, &nix, &cache, None)?;
+    assert_eq!(nix.calls.borrow().len(), 2, "fetched again");
+    Ok(())
+}
