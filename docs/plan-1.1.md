@@ -235,7 +235,7 @@ COPR at a pinned version in `base.toml` (`nx-1.1.0-1.fc45`), and Renovate
 bumps it. Goes: `release.yml`'s matrix, `dev/dist`'s tarball, the
 `SHA256SUMS` pin in `20-overlay.sh`.
 
-**6.2 Rawhide canary.** A weekly workflow in `fedora:rawhide` builds nx
+**~~6.2 Rawhide canary.~~** *Done (`.github/workflows/rawhide.yml`; not run on GitHub yet).* A weekly workflow in `fedora:rawhide` builds nx
 and runs the fixture tests and a dry-run resolve against rawhide's repos,
 so a moved repo file or a soname bump shows up months before Neptuno
 rebases. The COPR rawhide chroot gives the build half for free.
