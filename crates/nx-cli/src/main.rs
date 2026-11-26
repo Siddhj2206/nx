@@ -31,6 +31,7 @@ mod session;
 mod status;
 mod sync;
 mod tool;
+mod try_run;
 mod ui;
 mod upgrade;
 mod which;
@@ -127,6 +128,15 @@ enum Command {
     Outdated {
         #[command(flatten)]
         json: Json,
+    },
+    /// run a nixpkgs tool once, without installing it
+    Try {
+        #[arg(value_name = "package")]
+        package: String,
+        /// after --: the command and its arguments, or only arguments for
+        /// the package's main program
+        #[arg(last = true, value_name = "command")]
+        command: Vec<String>,
     },
     /// installed packages
     #[command(visible_alias = "ls")]
@@ -391,6 +401,9 @@ fn main() -> ExitCode {
             )
         }),
         Command::Outdated { json } => machine().and_then(|m| outdated::run(&mut ui, &m, json.on)),
+        Command::Try { package, command } => {
+            machine().and_then(|m| try_run::run(&mut ui, &m, &package, &command))
+        }
         Command::List { json } => list::run(&mut ui, json.on),
         Command::Generations { all } => generations::run(&mut ui, &RpmOstree, &host::state(), all),
         Command::Rollback {

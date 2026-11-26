@@ -576,6 +576,7 @@ The verbs mirror brew. Every mutating command prints the tier and source it chos
 | `nx search <term>` | Search Fedora, third-party repos and the nixpkgs catalog, source marked |
 | `nx info <pkg>` | Version, tier, source, routing reason, files, dependencies |
 | `nx list` (`ls`) | Installed packages by tier |
+| `nx try <pkg> [-- cmd args]` | Run a nixpkgs tool once without installing it: evaluated at the pin, realised through the daemon, run from the store; no generation, nothing rooted, so Nix collects it later. `--` takes a command and its arguments, or arguments alone for the main program. A host-tier package is refused: it needs a merge (1.1) |
 | `nx which <command>` | Which packages would give you a command, from either tier: RPMs with it in a bin directory (`primary.xml`'s file lists), nixpkgs packages whose `mainProgram` it is; laid out like `search` (1.1) |
 | `nx why <name\|path>` | Owner of a binary or file, its routing reason, and the generation that added it |
 | `nx repo add\|list\|remove` | Manage COPR and third-party RPM repos. `add` takes `copr:owner/project`, a `.repo` file's URL, or a base URL with `--key`; `--priority` sets the dnf priority; `--new-key` replaces a pinned key after a rotation |

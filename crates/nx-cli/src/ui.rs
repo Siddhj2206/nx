@@ -307,6 +307,11 @@ impl Ui {
         self.err.status(format_args!("{sym} {msg}"));
     }
 
+    /// Erases the status line, before something else takes the terminal.
+    pub fn clear_status(&mut self) {
+        self.err.live.clear();
+    }
+
     /// A step only `-v` shows.
     pub fn detail(&mut self, msg: impl Display) {
         if self.err.verbose {
