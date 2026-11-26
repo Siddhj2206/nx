@@ -237,6 +237,10 @@ pub struct Spec<'a> {
     /// The shim every tool-tier command is a link to; needed only when the
     /// lock has tool-tier commands.
     pub shim: Option<&'a Path>,
+    /// The tool tier's man pages and shell completions: where each goes
+    /// under the generation's `share/` (`man/man1/rg.1.gz`) and the store
+    /// file it links to.
+    pub share: &'a [(String, String)],
 }
 
 /// A built generation, and what was left out of it.
@@ -441,6 +445,36 @@ fn write_tool_tier(dir: &Path, spec: &Spec) -> Result<()> {
             })?;
         }
         write(&shims.join(&b.name), &format!("{}\n", b.path))?;
+    }
+    write_share(dir, spec.share)
+}
+
+/// `share/<rel>` → a store file, for each of `links` (plan 1.1, 7.6): data,
+/// not libraries, so invariant "one ABI per process" holds.
+fn write_share(dir: &Path, links: &[(String, String)]) -> Result<()> {
+    for (rel, target) in links {
+        let plain = Path::new(rel)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        let in_store = target
+            .strip_prefix("/nix/store/")
+            .is_some_and(|rest| !rest.split('/').any(|c| c == ".." || c.is_empty()));
+        if !plain || !in_store || rel.contains('\n') {
+            return Err(Error::Invalid(format!(
+                "a tool's file nx can't link: {rel:?} → {target:?}"
+            )));
+        }
+        let at = dir.join("share").join(rel);
+        if let Some(parent) = at.parent() {
+            std::fs::create_dir_all(parent).map_err(|source| Error::Write {
+                path: parent.to_owned(),
+                source,
+            })?;
+        }
+        std::os::unix::fs::symlink(target, &at).map_err(|source| Error::Write {
+            path: at.clone(),
+            source,
+        })?;
     }
     Ok(())
 }
@@ -921,6 +955,7 @@ mod tests {
             os_id: "fedora",
             image_has: &|_| false,
             shim: None,
+            share: &[],
         }
     }
 
@@ -960,6 +995,31 @@ mod tests {
         assert_eq!(read(&g.dir.join("shims/rg"))?, format!("{out}/bin/rg\n"));
         assert!(g.gcroots().is_dir());
         assert_eq!(g.lock.tool, lock.tool);
+        // Its man page and completion, linked under share/.
+        let share = [
+            (
+                "man/man1/rg.1.gz".to_owned(),
+                format!("{out}/share/man/man1/rg.1.gz"),
+            ),
+            (
+                "fish/vendor_completions.d/rg.fish".to_owned(),
+                format!("{out}/share/fish/vendor_completions.d/rg.fish"),
+            ),
+        ];
+        let mut s = spec(&manifest, &lock, &image_root);
+        s.shim = Some(&shim);
+        s.share = &share;
+        let g = build(&state, &guard, &s)?.generation;
+        assert_eq!(
+            std::fs::read_link(g.dir.join("share/man/man1/rg.1.gz")).ok(),
+            Some(PathBuf::from(format!("{out}/share/man/man1/rg.1.gz")))
+        );
+        let escape = [("../rg".to_owned(), format!("{out}/bin/rg"))];
+        s.share = &escape;
+        assert!(matches!(build(&state, &guard, &s), Err(Error::Invalid(_))));
+        let outside = [("man/man1/x.1".to_owned(), "/etc/shadow".to_owned())];
+        s.share = &outside;
+        assert!(matches!(build(&state, &guard, &s), Err(Error::Invalid(_))));
         // A name two packages expose, or one that isn't a plain name, is refused.
         let mut twice = lock.clone();
         if let Some(t) = &mut twice.tool {

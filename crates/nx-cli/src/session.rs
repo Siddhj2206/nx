@@ -632,6 +632,11 @@ impl<'m> Session<'m> {
         } else {
             None
         };
+        let share = lock
+            .tool
+            .as_ref()
+            .map(|t| crate::tool::share(&*self.env.nix, t))
+            .unwrap_or_default();
         let built = generation::build(
             &self.env.state,
             guard,
@@ -642,6 +647,7 @@ impl<'m> Session<'m> {
                 os_id: &self.machine.release.id,
                 image_has: &|name| self.universe.in_image(name),
                 shim: shim.as_deref(),
+                share: &share,
             },
         )
         .map_err(|e| refusal_error(e, all))?;

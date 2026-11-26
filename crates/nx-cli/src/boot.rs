@@ -130,6 +130,9 @@ fn select(ui: &mut Ui) -> Result<()> {
                     os_id: &machine.release.id,
                     image_has: &|_| false,
                     shim: shim.as_ref().ok().map(PathBuf::as_path),
+                    // Nix may not be up this early; the generation is
+                    // pending, and nx sync builds it whole.
+                    share: &[],
                 },
             )?;
             state.set_current(built.generation.number)?;

@@ -528,6 +528,69 @@ pub fn commands(nix: &dyn Nix, out: &str) -> Vec<Bin> {
     bins
 }
 
+/// The man pages and shell completions of the tool tier's packages that
+/// expose a command (plan 1.1, 7.6), as [`nx_core::generation::Spec`]'s
+/// `share`: every man page of their outputs, and the completions named for
+/// a command they expose. The first package to have a path keeps it.
+pub fn share(nix: &dyn Nix, tool: &LockedTool) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut add = |rel: String, target: String| {
+        if !out.iter().any(|(r, _)| *r == rel) {
+            out.push((rel, target));
+        }
+    };
+    for p in tool.packages.iter().filter(|p| !p.bins.is_empty()) {
+        let names: Vec<&str> = p.bins.iter().map(|b| b.name.as_str()).collect();
+        for o in &p.outputs {
+            let base = format!("{}/share", o.path);
+            for section in entries(nix, &format!("{base}/man")) {
+                if !section.starts_with("man") {
+                    continue;
+                }
+                for page in entries(nix, &format!("{base}/man/{section}")) {
+                    add(
+                        format!("man/{section}/{page}"),
+                        format!("{base}/man/{section}/{page}"),
+                    );
+                }
+            }
+            for (dir, name_of) in COMPLETIONS {
+                for file in entries(nix, &format!("{base}/{dir}")) {
+                    if name_of(&file).is_some_and(|n| names.contains(&n)) {
+                        add(format!("{dir}/{file}"), format!("{base}/{dir}/{file}"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Where each shell keeps completions under `share/`, and the command a
+/// file there completes.
+type CompletionName = fn(&str) -> Option<&str>;
+const COMPLETIONS: &[(&str, CompletionName)] = &[
+    ("bash-completion/completions", |f| {
+        Some(f.strip_suffix(".bash").unwrap_or(f))
+    }),
+    ("fish/vendor_completions.d", |f| f.strip_suffix(".fish")),
+    ("zsh/site-functions", |f| f.strip_prefix('_')),
+];
+
+/// The names in a store directory, sorted; none when it isn't there.
+fn entries(nix: &dyn Nix, dir: &str) -> Vec<String> {
+    let Ok(read) = std::fs::read_dir(nix.on_disk(dir)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = read
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    names.sort();
+    names
+}
+
 /// Which names a generation's tool tier leaves out.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Exposure {
@@ -834,6 +897,66 @@ pub fn rooted(g: &Generation) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A store under a directory of its own.
+    struct Store(PathBuf);
+
+    impl Nix for Store {
+        fn run(&self, _: &[String], _: &mut dyn FnMut(&str)) -> nx_nix::Result<String> {
+            Ok(String::new())
+        }
+
+        fn root(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    #[test]
+    fn shares_man_pages_and_the_completions_of_exposed_commands() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("nx-share-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let out = "/nix/store/whbrk657qmih065xal60m4khwf6cb9pj-ripgrep-15.2.0";
+        let base = root.join(out.trim_start_matches('/')).join("share");
+        for f in [
+            "man/man1/rg.1.gz",
+            "man/de/man1/rg.1.gz",
+            "bash-completion/completions/rg.bash",
+            "bash-completion/completions/other",
+            "fish/vendor_completions.d/rg.fish",
+            "zsh/site-functions/_rg",
+        ] {
+            let path = base.join(f);
+            std::fs::create_dir_all(path.parent().unwrap_or(&base))?;
+            std::fs::write(path, "")?;
+        }
+        let mut rg = package("ripgrep", &[out]);
+        rg.bins = vec![Bin {
+            name: "rg".into(),
+            path: format!("{out}/bin/rg"),
+        }];
+        let mut hidden = rg.clone();
+        hidden.attr = "ripgrep-copy".into();
+        hidden.bins.clear();
+        let tool = LockedTool {
+            packages: vec![rg, hidden],
+            ..LockedTool::default()
+        };
+        let got: Vec<String> = share(&Store(root.clone()), &tool)
+            .into_iter()
+            .map(|(rel, _)| rel)
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            got,
+            [
+                "man/man1/rg.1.gz",
+                "bash-completion/completions/rg.bash",
+                "fish/vendor_completions.d/rg.fish",
+                "zsh/site-functions/_rg",
+            ]
+        );
+        Ok(())
+    }
 
     fn package(attr: &str, outputs: &[&str]) -> ToolPackage {
         ToolPackage {
