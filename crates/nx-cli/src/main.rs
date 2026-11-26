@@ -123,10 +123,16 @@ enum Command {
         metadata: Metadata,
     },
     /// what nx upgrade would move, from what is cached; no network
-    Outdated,
+    Outdated {
+        #[command(flatten)]
+        json: Json,
+    },
     /// installed packages
     #[command(visible_alias = "ls")]
-    List,
+    List {
+        #[command(flatten)]
+        json: Json,
+    },
     /// every generation, what each changed, and the current one
     Generations {
         /// every image's generations, not only the booted one's
@@ -169,6 +175,8 @@ enum Command {
         terms: Vec<String>,
         #[command(flatten)]
         metadata: Metadata,
+        #[command(flatten)]
+        json: Json,
     },
     /// show one package: version, repo, source, size
     Info {
@@ -176,9 +184,14 @@ enum Command {
         package: String,
         #[command(flatten)]
         metadata: Metadata,
+        #[command(flatten)]
+        json: Json,
     },
     /// the image nx resolves against: booted, staged and rollback
-    Status,
+    Status {
+        #[command(flatten)]
+        json: Json,
+    },
     /// check that what nx set up is what the system runs
     Doctor,
     /// give every deployed image a host tier that matches the manifest
@@ -236,6 +249,14 @@ enum RepoAction {
         #[arg(long)]
         dry_run: bool,
     },
+}
+
+/// Machine-readable output.
+#[derive(Args)]
+struct Json {
+    /// print JSON on stdout instead
+    #[arg(long = "json")]
+    on: bool,
 }
 
 /// How the host-tier commands treat cached repo metadata.
@@ -359,8 +380,8 @@ fn main() -> ExitCode {
                 metadata.refresh(nx_rpm::Refresh::IfStale),
             )
         }),
-        Command::Outdated => machine().and_then(|m| outdated::run(&mut ui, &m)),
-        Command::List => list::run(&mut ui),
+        Command::Outdated { json } => machine().and_then(|m| outdated::run(&mut ui, &m, json.on)),
+        Command::List { json } => list::run(&mut ui, json.on),
         Command::Generations { all } => generations::run(&mut ui, &RpmOstree, &host::state(), all),
         Command::Rollback {
             generation,
@@ -403,7 +424,11 @@ fn main() -> ExitCode {
                 machine().and_then(|m| repo::remove(&mut ui, &m, &name, dry_run))
             }
         },
-        Command::Search { terms, metadata } => metadata.load(&mut ui).map(|(u, g)| {
+        Command::Search {
+            terms,
+            metadata,
+            json,
+        } => metadata.load(&mut ui).map(|(u, g)| {
             let added = search::Added {
                 host: g
                     .iter()
@@ -423,9 +448,13 @@ fn main() -> ExitCode {
                 &nx_nix::System,
                 pinned.as_ref(),
             );
-            search::run(&mut ui, &u, catalog.as_ref(), &added, &terms);
+            search::run(&mut ui, &u, catalog.as_ref(), &added, &terms, json.on);
         }),
-        Command::Info { package, metadata } => metadata.load(&mut ui).and_then(|(u, g)| {
+        Command::Info {
+            package,
+            metadata,
+            json,
+        } => metadata.load(&mut ui).and_then(|(u, g)| {
             let pinned = g.as_ref().and_then(|g| g.lock.tool.clone());
             let catalog = tool::catalog_to_read(
                 &mut ui,
@@ -435,12 +464,15 @@ fn main() -> ExitCode {
             );
             info::run(
                 &mut ui,
-                &u,
-                catalog.as_ref(),
-                g.as_ref(),
-                &host::state(),
-                &nx_nix::System,
+                &info::Sources {
+                    universe: &u,
+                    catalog: catalog.as_ref(),
+                    current: g.as_ref(),
+                    state: &host::state(),
+                    nix: &nx_nix::System,
+                },
                 &package,
+                json.on,
             )
         }),
         Command::Sync { metadata, rebuild } => {
@@ -484,12 +516,13 @@ fn main() -> ExitCode {
             )
         }
         Command::Manpages { dir } => complete::manpages(&dir),
-        Command::Status => status::run(
+        Command::Status { json } => status::run(
             &mut ui,
             &RpmOstree,
             &host::state(),
             Path::new("/"),
             Path::new("/sysroot"),
+            json.on,
         ),
     };
     match result {

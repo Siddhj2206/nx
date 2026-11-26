@@ -26,11 +26,35 @@ pub fn run(
     catalog: Option<&Catalog>,
     added: &Added,
     terms: &[String],
+    json: bool,
 ) {
     let matches = universe.search(&terms.join(" "));
     let nix = catalog.map(|c| c.search(terms)).unwrap_or_default();
     let hits = merge(&terms.join(" "), &matches, &nix, added);
-    render(&mut ui.out, &hits, ui::width());
+    if json {
+        ui.out.json(&to_json(&hits));
+    } else {
+        render(&mut ui.out, &hits, ui::width());
+    }
+}
+
+/// `nx search --json`: every match, in the same order, none cut.
+fn to_json(hits: &[Hit]) -> serde_json::Value {
+    hits.iter()
+        .map(|h| {
+            serde_json::json!({
+                "name": h.name,
+                "version": h.version,
+                "source": h.source,
+                "summary": h.summary,
+                "installed": match h.mark {
+                    Mark::None => serde_json::Value::Null,
+                    Mark::InImage => "image".into(),
+                    Mark::Added => "added".into(),
+                },
+            })
+        })
+        .collect()
 }
 
 /// One result, from either source.
@@ -242,6 +266,11 @@ mod tests {
         );
         // The summary is cut to the terminal.
         assert!(text(&hits, 70).contains("  Core Wayland window s…\n"));
+        let json = to_json(&hits);
+        assert_eq!(json[0]["installed"], "image");
+        assert_eq!(json[1]["source"], "nixpkgs");
+        assert_eq!(json[2]["installed"], "added");
+        assert!(json[3]["installed"].is_null());
     }
 
     #[test]

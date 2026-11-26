@@ -14,12 +14,36 @@ pub fn run(
     state: &State,
     root: &Path,
     sysroot: &Path,
+    json: bool,
 ) -> Result<()> {
     let deployments = source
         .deployments()
         .context("reading deployments (is this a bootc system?)")?;
     let booted = deployments.booted().context("no booted deployment")?;
     let release = OsRelease::read(root).context("reading the booted os-release")?;
+    if json {
+        let images: Vec<serde_json::Value> = [
+            ("booted", Some(booted)),
+            ("staged", deployments.staged()),
+            ("rollback", deployments.rollback()),
+        ]
+        .into_iter()
+        .filter_map(|(role, d)| Some(image_json(state, role, d?, sysroot)))
+        .collect();
+        let current = state.current_number().ok().flatten();
+        let tool = current
+            .and_then(|n| nx_core::select::read_lock(state, n).ok())
+            .and_then(|l| l.tool);
+        ui.out.json(&serde_json::json!({
+            "images": images,
+            "current": current,
+            "live": std::fs::symlink_metadata(root.join("var/lib/extensions/nx")).is_ok(),
+            "nix": root.join("nix/store").is_dir(),
+            "tools": tool.as_ref().map_or(0, |t| t.packages.len()),
+            "nixpkgs": tool.as_ref().map(|t| crate::tool::pinned(t).version().to_owned()),
+        }));
+        return Ok(());
+    }
 
     let s = &mut ui.out;
     let (st, verbose) = (s.style, s.verbose);
@@ -72,6 +96,30 @@ pub fn run(
     s.row("Tool tier", &tool_tier(state, root, st));
     s.blank();
     Ok(())
+}
+
+/// One deployed image for `nx status --json`: what it is and the state of
+/// its host tier.
+fn image_json(state: &State, role: &str, d: &Deployment, sysroot: &Path) -> serde_json::Value {
+    let os = OsRelease::read(&d.root(sysroot)).ok();
+    let digest = d.image_digest.as_deref();
+    let generation = digest.and_then(|digest| nx_core::select::newest_for(state, digest).ok()?);
+    let skipped = generation
+        .and_then(|n| nx_core::select::read_lock(state, n).ok())
+        .map(|l| l.skipped)
+        .unwrap_or_default();
+    serde_json::json!({
+        "role": role,
+        "image": d.image(),
+        "version": d.version,
+        "digest": digest,
+        "fedora": os.map(|o| o.version_id),
+        "pinned": d.pinned,
+        "generation": generation,
+        "without": skipped,
+        "failure": digest.and_then(|digest| nx_core::select::failures(state).remove(digest)),
+        "not_rebuilt": digest.and_then(|digest| nx_core::select::rebuild_failures(state).remove(digest)),
+    })
 }
 
 /// Whether an image that isn't booted has its host tier ready (`-v` says
@@ -231,6 +279,7 @@ mod tests {
             &state,
             &root,
             &root,
+            false,
         );
         let _ = std::fs::remove_dir_all(&root);
         result.map(|()| out.text())
@@ -290,6 +339,33 @@ mod tests {
             render_with("built-v", "45", true, built)?
                 .contains("  Host tier   live · generation 3\n")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn json_has_each_image_and_its_host_tier() -> Result<()> {
+        let root = fake_root("json", "44")?;
+        let out = SharedBuf::default();
+        let mut ui = Ui::plain(out.clone(), SharedBuf::default());
+        let state = State::new(root.join("var-lib-nx"));
+        built(&state, &root)?;
+        let result = run(
+            &mut ui,
+            &Deployments::from_json(STATUS)?,
+            &state,
+            &root,
+            &root,
+            true,
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        result?;
+        let json: serde_json::Value = serde_json::from_str(&out.text())?;
+        assert_eq!(json["current"], 3);
+        assert_eq!(json["live"], true);
+        assert_eq!(json["images"][0]["role"], "booted");
+        assert_eq!(json["images"][1]["role"], "rollback");
+        assert_eq!(json["images"][1]["fedora"], "44");
+        assert_eq!(json["images"][1]["failure"], "can't resolve foo");
         Ok(())
     }
 

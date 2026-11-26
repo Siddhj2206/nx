@@ -31,10 +31,29 @@ impl Outdated {
     }
 }
 
-pub fn run(ui: &mut Ui, machine: &Machine) -> Result<()> {
+pub fn run(ui: &mut Ui, machine: &Machine, json: bool) -> Result<()> {
     let found = find(ui, machine)?;
-    render(&mut ui.out, &found);
+    if json {
+        ui.out.json(&to_json(&found));
+    } else {
+        render(&mut ui.out, &found);
+    }
     Ok(())
+}
+
+/// `nx outdated --json`: every package that would move, dependencies too.
+fn to_json(found: &Outdated) -> serde_json::Value {
+    let each = |changes: &[Change]| -> Vec<serde_json::Value> {
+        changes
+            .iter()
+            .map(|c| serde_json::json!({ "name": c.name, "from": c.from, "to": c.to, "for": c.parent }))
+            .collect()
+    };
+    serde_json::json!({
+        "host": each(&found.host),
+        "tools": each(&found.tools),
+        "nixpkgs": found.release,
+    })
 }
 
 /// Plans the host tier from the cache and reads the newest catalog.
@@ -198,7 +217,7 @@ mod tests {
             &mut ui.out,
             &Outdated {
                 host: vec![host],
-                tools: vec![tool],
+                tools: vec![tool.clone()],
                 release: Some("26.11pre2".into()),
             },
         );
@@ -212,5 +231,12 @@ mod tests {
         let mut ui = Ui::plain(out.clone(), SharedBuf::default());
         render(&mut ui.out, &Outdated::default());
         assert_eq!(out.text(), "  ✓ everything is up to date\n");
+        let json = to_json(&Outdated {
+            tools: vec![tool],
+            release: Some("26.11pre2".into()),
+            ..Outdated::default()
+        });
+        assert_eq!(json["tools"][0]["from"], "14.1.1");
+        assert_eq!(json["nixpkgs"], "26.11pre2");
     }
 }

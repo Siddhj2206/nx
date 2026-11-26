@@ -202,6 +202,12 @@ impl Stream {
         let _ = write!(self.w, "{text}");
     }
 
+    /// `--json`: the value, pretty, on its own lines, without the indent.
+    pub fn json(&mut self, value: &serde_json::Value) {
+        let text = serde_json::to_string_pretty(value).unwrap_or_default();
+        self.raw(format_args!("{text}\n"));
+    }
+
     /// An `info`-style row: the key dim and padded to 11 columns. Empty
     /// values are skipped, as in nx 0.x.
     pub fn row(&mut self, key: &str, value: &str) {

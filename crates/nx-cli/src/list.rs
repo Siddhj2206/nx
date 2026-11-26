@@ -7,10 +7,63 @@ use nx_core::{Generation, LockedPackage};
 use crate::host;
 use crate::ui::{self, Stream, Ui};
 
-pub fn run(ui: &mut Ui) -> Result<()> {
+pub fn run(ui: &mut Ui, json: bool) -> Result<()> {
     let current = host::readable(ui, &host::state())?;
-    render(&mut ui.out, current.as_ref());
+    if json {
+        ui.out.json(&to_json(current.as_ref()));
+    } else {
+        render(&mut ui.out, current.as_ref());
+    }
     Ok(())
+}
+
+/// `nx list --json`: both tiers whole, dependencies included.
+fn to_json(current: Option<&Generation>) -> serde_json::Value {
+    let Some(g) = current else {
+        return serde_json::json!({ "generation": null, "host": [], "in_image": [], "tools": [] });
+    };
+    let asked = &g.manifest.host.packages;
+    let host: Vec<serde_json::Value> = g
+        .lock
+        .host
+        .iter()
+        .map(|p| {
+            serde_json::json!({
+                "name": p.name,
+                "version": p.evr(),
+                "nevra": p.nevra,
+                "repo": p.repo,
+                "added": asked.contains(&p.name),
+                "for": p.requested,
+            })
+        })
+        .collect();
+    let in_image: Vec<&String> = asked
+        .iter()
+        .filter(|s| !g.lock.host.iter().any(|p| p.requested.contains(s)))
+        .collect();
+    let tools: Vec<serde_json::Value> = g
+        .lock
+        .tool
+        .iter()
+        .flat_map(|t| &t.packages)
+        .map(|p| {
+            let commands: Vec<&str> = p.bins.iter().map(|b| b.name.as_str()).collect();
+            serde_json::json!({ "attr": p.attr, "version": p.version, "commands": commands })
+        })
+        .collect();
+    let release = g
+        .lock
+        .tool
+        .as_ref()
+        .map(|t| crate::tool::pinned(t).version().to_owned());
+    serde_json::json!({
+        "generation": g.number,
+        "host": host,
+        "in_image": in_image,
+        "tools": tools,
+        "nixpkgs": release,
+    })
 }
 
 /// What the user asked for first, then what it pulled in, then what the
@@ -187,6 +240,14 @@ mod tests {
              \n\
              \x20 3 host packages · generation 2\n"
         );
+        let json = to_json(Some(&g));
+        assert_eq!(json["generation"], 2);
+        assert_eq!(json["host"].as_array().map(Vec::len), Some(3));
+        assert_eq!(json["host"][1]["name"], "wayland-devel");
+        assert_eq!(json["host"][1]["added"], true);
+        assert_eq!(json["host"][0]["for"][0], "wayland-devel");
+        assert_eq!(json["in_image"][0], "glibc");
+        assert_eq!(to_json(None)["host"].as_array().map(Vec::len), Some(0));
     }
 
     #[test]

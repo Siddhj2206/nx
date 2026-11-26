@@ -510,6 +510,7 @@ dependencies = [
  "nx-proto",
  "nx-rpm",
  "nx-scriptlet",
+ "serde_json",
  "unicode-width",
 ]
 

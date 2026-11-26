@@ -23,15 +23,23 @@ struct Local {
     size: Option<nx_nix::nix::Size>,
 }
 
-pub fn run(
-    ui: &mut Ui,
-    universe: &Universe,
-    catalog: Option<&Catalog>,
-    current: Option<&Generation>,
-    state: &State,
-    nix: &dyn Nix,
-    spec: &str,
-) -> Result<()> {
+/// Where `nx info` looks.
+pub struct Sources<'a> {
+    pub universe: &'a Universe,
+    pub catalog: Option<&'a Catalog>,
+    pub current: Option<&'a Generation>,
+    pub state: &'a State,
+    pub nix: &'a dyn Nix,
+}
+
+pub fn run(ui: &mut Ui, sources: &Sources, spec: &str, json: bool) -> Result<()> {
+    let Sources {
+        universe,
+        catalog,
+        current,
+        state,
+        nix,
+    } = *sources;
     let manifest = current.map(|g| g.manifest.clone()).unwrap_or_default();
     let rpm = universe.info(spec)?;
     let nix_package = catalog
@@ -53,21 +61,28 @@ pub fn run(
     match (route, rpm, nix_package) {
         (Route::Tool { reason, .. }, _, Some(n)) => {
             let local = tool_local(current, nix, &n.attr, installed(&n.attr));
-            render_nix(&mut ui.out, spec, n, &release, Ok(&reason), &local);
+            if json {
+                ui.out.json(&nix_json(n, &release, Ok(&reason), &local));
+            } else {
+                render_nix(&mut ui.out, spec, n, &release, Ok(&reason), &local);
+            }
         }
         (Route::Host(reason), Some(p), _) => {
             let local = host_local(current, state, &p, installed(&p.name));
-            render(
-                &mut ui.out,
-                spec,
-                &p,
-                &universe.description(&p),
-                Some(&reason),
-                &local,
-            );
+            let description = universe.description(&p);
+            if json {
+                ui.out.json(&host_json(&p, &description, &reason, &local));
+            } else {
+                render(&mut ui.out, spec, &p, &description, Some(&reason), &local);
+            }
         }
         (Route::Refuse(why), _, Some(n)) => {
-            render_nix(&mut ui.out, spec, n, &release, Err(&why), &Local::default());
+            if json {
+                ui.out
+                    .json(&nix_json(n, &release, Err(&why), &Local::default()));
+            } else {
+                render_nix(&mut ui.out, spec, n, &release, Err(&why), &Local::default());
+            }
         }
         _ => {
             return Err(Problem::new(format!("no package matches {spec}"))
@@ -76,6 +91,81 @@ pub fn run(
         }
     }
     Ok(())
+}
+
+/// `Installed`, as JSON.
+fn installed_json(local: &Local) -> serde_json::Value {
+    local.installed.as_ref().map_or(
+        serde_json::Value::Null,
+        |(version, n)| serde_json::json!({ "version": version, "generation": n }),
+    )
+}
+
+/// `nx info --json` for a host package.
+fn host_json(p: &Package, description: &str, why: &str, local: &Local) -> serde_json::Value {
+    let scriptlets: Vec<serde_json::Value> = local
+        .scriptlets
+        .iter()
+        .flat_map(|(allowed, leftovers)| {
+            leftovers.iter().map(move |l| {
+                serde_json::json!({
+                    "source": l.source,
+                    "does": nx_scriptlet::describe(l),
+                    "allowed": allowed,
+                    "lines": l.lines,
+                })
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "name": p.name,
+        "version": p.evr,
+        "arch": p.arch,
+        "summary": p.summary,
+        "description": description,
+        "url": p.url,
+        "tier": "host",
+        "why": why,
+        "in_image": p.installed,
+        "installed": installed_json(local),
+        "repo": if p.installed { "" } else { p.repo.as_str() },
+        "source": p.source,
+        "license": p.license,
+        "download_size": p.download_size,
+        "install_size": p.install_size,
+        "scriptlets": scriptlets,
+    })
+}
+
+/// `nx info --json` for a nixpkgs package; `route` is why it goes to the
+/// tool tier, or why it can't.
+fn nix_json(
+    p: &Nixpkg,
+    release: &str,
+    route: Result<&str, &str>,
+    local: &Local,
+) -> serde_json::Value {
+    let (tier, why) = match route {
+        Ok(why) => (serde_json::Value::from("tool"), why),
+        Err(why) => (serde_json::Value::Null, why),
+    };
+    serde_json::json!({
+        "name": p.attr,
+        "version": p.version,
+        "summary": p.description,
+        "url": p.homepage,
+        "tier": tier,
+        "why": why,
+        "installed": installed_json(local),
+        "nixpkgs": release,
+        "license": p.license,
+        "runs": p.main_program,
+        "size": local.size.map(|s| serde_json::json!({
+            "own": s.own,
+            "closure": s.closure,
+            "closure_paths": s.closure_paths,
+        })),
+    })
 }
 
 /// A host package's install and scriptlets. The scriptlets come from the

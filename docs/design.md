@@ -585,6 +585,8 @@ The verbs mirror brew. Every mutating command prints the tier and source it chos
 | `nx sync [--refresh] [--rebuild]` | Give every deployed image (booted, staged, rollback) a generation that matches the manifest; the staged-image hook, boot and the refresh timer run it |
 | `nx gc` | Remove generations nothing deployed needs, and the store content only they used |
 
+`list`, `search`, `info`, `status` and `outdated` take `--json` (1.1): the same data their text shows, whole (search isn't cut at 20, dependencies are listed), as one JSON value on stdout; steps and warnings stay on stderr.
+
 **`nx doctor` checks**
 
 - ELF scan of every exposed binary: `NEEDED` libraries, `RUNPATH`/`RPATH`, and glibc symbol versions. Flags any binary that would load libraries from both `/usr` and `/nix/store`.

@@ -250,7 +250,7 @@ know.
 | # | What | Notes |
 | --- | --- | --- |
 | 7.1 | ~~`nx outdated`~~ *Done (`outdated.rs`).* | Both tiers, from cached metadata and the newest catalog, no network: `↑ name old → new`. A dry run of `nx upgrade`'s plan. |
-| 7.2 | `--json` | On `list`, `search`, `info`, `status`, `outdated`; from the plain data the `render` functions already take. |
+| 7.2 | ~~`--json`~~ *Done (`Stream::json`).* | On `list`, `search`, `info`, `status`, `outdated`; from the plain data the `render` functions already take. |
 | 7.3 | `nx try <pkg> [-- cmd]` | A tool-tier package without installing it: evaluate, realise, run, no generation. A host-tier package is refused (it needs a merge). |
 | 7.4 | `nx which <command>` | Which package provides a command in either tier: `primary.xml`'s files in bin directories, the catalog's `mainProgram`. |
 | 7.5 | Processes using replaced files | After a host-tier change, list processes that map deleted files under `/usr` (`/proc/*/maps`), as `dnf needs-restarting` does. Known limit of 1.0. |
