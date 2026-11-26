@@ -33,6 +33,7 @@ mod sync;
 mod tool;
 mod ui;
 mod upgrade;
+mod which;
 mod why;
 
 use std::path::Path;
@@ -147,6 +148,15 @@ enum Command {
         /// say which generation it would activate; change nothing
         #[arg(long)]
         dry_run: bool,
+    },
+    /// which packages would give you a command, from either tier
+    Which {
+        #[arg(value_name = "command")]
+        command: String,
+        #[command(flatten)]
+        metadata: Metadata,
+        #[command(flatten)]
+        json: Json,
     },
     /// who provides a package, command or file, and why
     Why {
@@ -424,23 +434,27 @@ fn main() -> ExitCode {
                 machine().and_then(|m| repo::remove(&mut ui, &m, &name, dry_run))
             }
         },
+        Command::Which {
+            command,
+            metadata,
+            json,
+        } => metadata.load(&mut ui).and_then(|(u, g)| {
+            let added = search::Added::from(g.as_ref());
+            let pinned = g.and_then(|g| g.lock.tool);
+            let catalog = tool::catalog_to_read(
+                &mut ui,
+                &nx_rpm::Ureq::new(),
+                &nx_nix::System,
+                pinned.as_ref(),
+            );
+            which::run(&mut ui, &u, catalog.as_ref(), &added, &command, json.on)
+        }),
         Command::Search {
             terms,
             metadata,
             json,
         } => metadata.load(&mut ui).map(|(u, g)| {
-            let added = search::Added {
-                host: g
-                    .iter()
-                    .flat_map(|g| &g.lock.host)
-                    .map(|p| p.name.clone())
-                    .collect(),
-                tools: g
-                    .iter()
-                    .flat_map(|g| g.lock.tool.iter().flat_map(|t| &t.packages))
-                    .map(|p| p.attr.clone())
-                    .collect(),
-            };
+            let added = search::Added::from(g.as_ref());
             let pinned = g.and_then(|g| g.lock.tool);
             let catalog = tool::catalog_to_read(
                 &mut ui,

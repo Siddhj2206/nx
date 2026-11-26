@@ -20,6 +20,24 @@ pub struct Added {
     pub tools: std::collections::HashSet<String>,
 }
 
+impl Added {
+    /// What `current` has.
+    pub fn from(current: Option<&nx_core::Generation>) -> Self {
+        Self {
+            host: current
+                .iter()
+                .flat_map(|g| &g.lock.host)
+                .map(|p| p.name.clone())
+                .collect(),
+            tools: current
+                .iter()
+                .flat_map(|g| g.lock.tool.iter().flat_map(|t| &t.packages))
+                .map(|p| p.attr.clone())
+                .collect(),
+        }
+    }
+}
+
 pub fn run(
     ui: &mut Ui,
     universe: &Universe,
@@ -39,7 +57,7 @@ pub fn run(
 }
 
 /// `nx search --json`: every match, in the same order, none cut.
-fn to_json(hits: &[Hit]) -> serde_json::Value {
+pub(crate) fn to_json(hits: &[Hit]) -> serde_json::Value {
     hits.iter()
         .map(|h| {
             serde_json::json!({
@@ -59,7 +77,7 @@ fn to_json(hits: &[Hit]) -> serde_json::Value {
 
 /// One result, from either source.
 #[derive(Debug, PartialEq, Eq)]
-struct Hit {
+pub(crate) struct Hit {
     name: String,
     version: String,
     /// The repo, or `nixpkgs`.
@@ -69,7 +87,7 @@ struct Hit {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mark {
+pub(crate) enum Mark {
     None,
     InImage,
     Added,
@@ -78,7 +96,7 @@ enum Mark {
 /// Both sources in one order: the exact name, then names that start with
 /// the query, then names that contain it, then the rest (a summary
 /// match). Each source keeps its own order within a rank, the repos first.
-fn merge(query: &str, rpms: &[Package], nix: &[&Nixpkg], added: &Added) -> Vec<Hit> {
+pub(crate) fn merge(query: &str, rpms: &[Package], nix: &[&Nixpkg], added: &Added) -> Vec<Hit> {
     let q = query.to_lowercase();
     let rank = |name: &str| {
         let name = name.to_lowercase();
@@ -139,7 +157,7 @@ fn merge(query: &str, rpms: &[Package], nix: &[&Nixpkg], added: &Added) -> Vec<H
     hits.into_iter().map(|(_, h)| h).collect()
 }
 
-fn render(out: &mut Stream, hits: &[Hit], width: usize) {
+pub(crate) fn render(out: &mut Stream, hits: &[Hit], width: usize) {
     let style = out.style;
     if hits.is_empty() {
         out.line("No packages match.");

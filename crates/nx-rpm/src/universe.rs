@@ -202,6 +202,25 @@ impl Universe {
         p.arch == self.arch || p.arch == "noarch"
     }
 
+    /// Every package that provides `spec` (a name, provide or path such as
+    /// `/usr/bin/rg`): the image's copy or the newest build the image
+    /// allows of each name, native arches only, the image's first.
+    pub fn providers(&self, spec: &str) -> Result<Vec<Package>> {
+        let mut best: HashMap<String, Package> = HashMap::new();
+        for id in self.pool.select(spec)? {
+            if self.hidden.contains(&id) {
+                continue;
+            }
+            let p = self.pool.package(id);
+            if self.native(&p) {
+                self.keep_best(&mut best, p);
+            }
+        }
+        let mut found: Vec<Package> = best.into_values().collect();
+        found.sort_by(|a, b| (!a.installed, &a.name).cmp(&(!b.installed, &b.name)));
+        Ok(found)
+    }
+
     /// Packages whose name or summary contains `term` (case-insensitive),
     /// newest build of each name, exact name matches first. Image packages
     /// are included and marked installed.
@@ -747,6 +766,45 @@ mod tests {
             matches!(&err, Err(Error::Invalid(m)) if m.contains("no repo copr:o/p")),
             "{err:?}"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn providers_are_every_name_once() -> Result<()> {
+        let u = universe("providers")?;
+        let found: Vec<String> = u.providers("weston")?.iter().map(Package::nevra).collect();
+        assert_eq!(found, ["weston-15-1.fc45.x86_64"]);
+        let found: Vec<String> = u
+            .providers("wayland*")?
+            .iter()
+            .map(Package::nevra)
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "wayland-1.24-1.fc45.x86_64",
+                "wayland-devel-1.24-1.fc45.x86_64"
+            ]
+        );
+        // A command, by the file primary.xml lists (`nx which`).
+        let rg = r#"<package type="rpm"><name>ripgrep</name><arch>x86_64</arch>
+<version epoch="0" ver="14" rel="1.fc45"/><summary>s</summary><location href="r.rpm"/>
+<format><rpm:sourcerpm>ripgrep-14-1.fc45.src.rpm</rpm:sourcerpm>
+<file>/usr/bin/rg</file></format></package>"#;
+        let u = load(
+            "providers-file",
+            vec![
+                ("@image", vec![pkg("wayland", "1.24", "x86_64", "wayland")]),
+                ("updates", vec![rg.to_owned()]),
+            ],
+        )?;
+        let found: Vec<String> = u
+            .providers("/usr/bin/rg")?
+            .iter()
+            .map(Package::nevra)
+            .collect();
+        assert_eq!(found, ["ripgrep-14-1.fc45.x86_64"]);
+        assert!(u.providers("/usr/bin/nope")?.is_empty());
         Ok(())
     }
 

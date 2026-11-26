@@ -201,6 +201,23 @@ impl Catalog {
         None
     }
 
+    /// Top-level packages that run `command`: its `mainProgram`, or the
+    /// package of that attribute or pname when it names no other program.
+    /// Shortest attribute first.
+    pub fn providing(&self, command: &str) -> Vec<&Package> {
+        let mut found: Vec<&Package> = self
+            .packages
+            .iter()
+            .filter(|p| !p.nested())
+            .filter(|p| {
+                p.main_program == command
+                    || (p.main_program.is_empty() && (p.attr == command || p.pname == command))
+            })
+            .collect();
+        found.sort_by(|a, b| (a.attr.len(), &a.attr).cmp(&(b.attr.len(), &b.attr)));
+        found
+    }
+
     /// Packages whose attribute, name or description holds every term.
     /// Name matches first: exact, then prefix, then anywhere; top-level
     /// attributes before those in package sets.
@@ -560,6 +577,20 @@ mod tests {
         );
         // Nested packages are found only by their attribute.
         assert!(c.find("ripgrep-py").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn finds_who_runs_a_command() -> Result<()> {
+        let c = catalog()?;
+        let attrs = |cmd: &str| -> Vec<String> {
+            c.providing(cmd).iter().map(|p| p.attr.clone()).collect()
+        };
+        assert_eq!(attrs("rg"), ["ripgrep"]);
+        assert_eq!(attrs("jq"), ["jq"]);
+        // ripgrep runs rg, not ripgrep; nested sets are left out.
+        assert!(attrs("ripgrep").is_empty());
+        assert!(attrs("ripgrep-py").is_empty());
         Ok(())
     }
 
