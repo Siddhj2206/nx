@@ -45,7 +45,13 @@ pub fn run(
             .as_ref()
             .map(|g| g.manifest.clone())
             .unwrap_or_default();
-        host::load(ui, machine, refresh, &manifest)?;
+        let universe = host::load(ui, machine, refresh, &manifest)?;
+        // For `nx add`'s completion, which can't load the repos.
+        if let Err(e) = host::cache_dir_for(&host::state())
+            .and_then(|cache| crate::complete::write_names(&cache, &universe.names()))
+        {
+            ui.warn_error("nx add completes no RPM names until the next refresh", &e);
+        }
         // The tool tier's next release, ahead of the commands that need it.
         if nix.available() && !manifest.tool.packages.is_empty() {
             let pinned = current.as_ref().and_then(|g| g.lock.tool.as_ref());

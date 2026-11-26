@@ -202,6 +202,30 @@ impl Universe {
         p.arch == self.arch || p.arch == "noarch"
     }
 
+    /// The names `nx add` could install: every native package the repos
+    /// have and the image doesn't, sorted, each once (shell completion).
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .pool
+            .all()
+            .filter(|id| !self.hidden.contains(id))
+            .map(|id| self.pool.package(id))
+            .filter(|p| !p.installed && self.native(p))
+            .map(|p| p.name)
+            .collect();
+        names.sort();
+        names.dedup();
+        let image: HashSet<String> = self
+            .pool
+            .all()
+            .map(|id| self.pool.package(id))
+            .filter(|p| p.installed)
+            .map(|p| p.name)
+            .collect();
+        names.retain(|n| !image.contains(n));
+        names
+    }
+
     /// Every package that provides `spec` (a name, provide or path such as
     /// `/usr/bin/rg`): the image's copy or the newest build the image
     /// allows of each name, native arches only, the image's first.
@@ -786,6 +810,7 @@ mod tests {
                 "wayland-devel-1.24-1.fc45.x86_64"
             ]
         );
+        assert_eq!(u.names(), ["wayland-devel", "weston"]);
         // A command, by the file primary.xml lists (`nx which`).
         let rg = r#"<package type="rpm"><name>ripgrep</name><arch>x86_64</arch>
 <version epoch="0" ver="14" rel="1.fc45"/><summary>s</summary><location href="r.rpm"/>
