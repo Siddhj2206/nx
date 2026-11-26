@@ -166,7 +166,7 @@ keys)
 	echo "keys: ok"
 	;;
 complete)
-	installed=$(as tester "nx list" | awk 'NR>0 && /^  [^ ]/ {print $1; exit}')
+	installed=$(as tester "nx list" | awk '/^    [^ ]/ {print $1; exit}')
 	[[ -n $installed ]] || fail "nothing installed to complete"
 	as tester "COMPLETE=fish nx -- nx remove ''" | grep -q "^$installed" || fail "nx remove doesn't complete $installed"
 	as tester "COMPLETE=fish nx -- nx do" | grep -q '^doctor' || fail "commands don't complete"

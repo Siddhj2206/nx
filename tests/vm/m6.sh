@@ -18,7 +18,7 @@ bin=/var/lib/nx/current/bin
 case ${1:?phase} in
 add)
 	[[ ! -e /home/tester/.nix-profile ]] || fail "tester has a Nix profile; this test needs none"
-	as tester "nx list" | grep -q '^  ripgrep ' && as tester "nx remove ripgrep" >/dev/null
+	as tester "nx list" | grep -q '^ *ripgrep ' && as tester "nx remove ripgrep" >/dev/null
 	as tester "nx add ripgrep" 2>&1 | tee /tmp/m6-add.txt
 	grep -q '+ ripgrep' /tmp/m6-add.txt || fail "nx add did not add ripgrep"
 	[[ -x $bin/rg ]] || fail "no rg in the generation's bin/"
@@ -50,7 +50,7 @@ unfree)
 	echo "unfree: ok"
 	;;
 build)
-	as tester "nx list" | grep -q '^  neovim ' && as tester "nx remove neovim" >/dev/null
+	as tester "nx list" | grep -q '^ *neovim ' && as tester "nx remove neovim" >/dev/null
 	as tester "nx add neovim" 2>&1 | tee /tmp/m6-build.txt
 	grep -q 'building' /tmp/m6-build.txt || fail "neovim was not built from its derivation"
 	grep -q '+ neovim' /tmp/m6-build.txt || fail "neovim was not added"
@@ -64,7 +64,7 @@ gc)
 	done
 	nvim=${nvim%/bin/nvim}
 	[[ -n $nvim ]] || fail "no generation has neovim; run the build phase first"
-	if as tester "nx list" | grep -q '^  neovim '; then
+	if as tester "nx list" | grep -q '^ *neovim '; then
 		as tester "nx remove neovim"
 	fi
 	# A wheel user's gc: generations nx-sync.service built as root can't be

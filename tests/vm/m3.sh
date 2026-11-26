@@ -10,7 +10,7 @@ header=/usr/include/xkbcommon/xkbcommon.h
 merged() { systemd-sysext status --json=short | grep -q '"hierarchy":"/usr","extensions":\["nx"\]'; }
 
 # From a clean start: an earlier run may have left it added.
-nx list | grep -q '^  libxkbcommon-devel ' && nx remove libxkbcommon-devel >/dev/null
+nx list | grep -q '^ *libxkbcommon-devel ' && nx remove libxkbcommon-devel >/dev/null
 nx add libxkbcommon-devel
 [[ -e $header ]] || fail "add: $header is not in /usr"
 merged || fail "add: nx is not merged over /usr"
