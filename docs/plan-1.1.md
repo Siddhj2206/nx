@@ -224,7 +224,7 @@ store, since no build is running while it holds the lock.
 
 ## Phase 6: distribution and early warning
 
-**6.1 COPR with Packit (ADR, amends ADR-0005).** `nx.spec` in the repo;
+**~~6.1 COPR with Packit (ADR, amends ADR-0005).~~** *Done in this repo (ADR-0012, `nx.spec`, `.packit.yaml`, `dev/install-tree`; the RPM builds in `fedora:45`). Still to do outside it: create the COPR project and enable Packit on the repo, then Neptuno's pin; the tarball goes in the release after.* `nx.spec` in the repo;
 Packit builds every tag in a COPR project for each Fedora release in
 support and rawhide, x86_64 and aarch64, against the release's own libsolv
 and librpm. The RPM installs what `dev/dist` puts in the tarball (binaries,

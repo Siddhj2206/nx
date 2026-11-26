@@ -83,8 +83,9 @@ Each crate's `Cargo.toml` description says what it holds. The seams to know:
   `Runner` so tests use a temp tree and a fake `systemd-sysext`.
 - `sys.rs` in `nx-solv` and `nx-librpm` is bindgen output from their
   `generate.sh`; regenerate it rather than editing it.
-- `dev/`: `vm-install` (`mise run vm`), `dist` (the release tarball, the
-  tree an image unpacks at `/`) and `release` (`mise run release X.Y.Z`:
+- `dev/`: `vm-install` (`mise run vm`), `install-tree` (the tree an image
+  has at `/`, which `nx.spec` and `dist` install), `dist` (the release
+  tarball of that tree) and `release` (`mise run release X.Y.Z`:
   bump, changelog, gates, commit, tag; it never pushes).
 - `systemd/`, `polkit/`, `shell/`: what an image installs.
 - `tests/fixtures/`: recorded scriptlets and rpmdbs, each with its

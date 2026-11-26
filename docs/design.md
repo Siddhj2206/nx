@@ -434,6 +434,8 @@ nx ships inside the user's image, installed by the user's own Containerfile. nx 
 
 On Neptuno the units are declared in `build/packages/*.toml` like every other unit ("declare, then enable"); `20-overlay.sh` unpacks the tarball, pinned by `SHA256SUMS`.
 
+**Packaging (1.1, [ADR-0012](adr/0012-rpm-from-copr.md)):** nx is also an RPM, `nx.spec`, which Packit builds for every release in the COPR `siddhj2206/nx` for each Fedora release in support and rawhide; it holds the same tree (`dev/install-tree`, which `dev/dist` uses too), requires libsolv and librpm by soname, `systemd` and `polkit`, and recommends Nix. Neptuno moves to it with a pinned `nx-<version>-1.fc<release>` in `base.toml`; the tarball goes in the release after.
+
 **Consequence:** nx's version changes only when the image changes. CLI and `nxd` always match, and there is no self-update. The hard case becomes `bootc rollback`: an older nx boots against state a newer nx already migrated.
 
 | Scenario | Risk | nx behavior | User sees |
