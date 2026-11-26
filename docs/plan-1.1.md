@@ -70,7 +70,7 @@ Check that `nix eval`/`nix build` (the daemon socket under `/nix/var`) and
 the bootc deployment reads under `/sysroot` work read-only. Contains audit
 6's remainder until Phase 2 closes it.
 
-**~~1.2 Harden `nxd@.service` without mount namespaces.~~** *Done (8.4 → 4.5; `RestrictNamespaces=mnt`, not `yes`: sysext's merge child needs one).* Add
+**~~1.2 Harden `nxd@.service` without mount namespaces.~~** *Done (8.4 → 4.5; `RestrictNamespaces=mnt`, not `yes`: sysext's merge child needs one; with 2.2 nxd no longer runs it, and takes `yes`).* Add
 `CapabilityBoundingSet=` (what it uses: `CAP_SYS_ADMIN` for the refresh
 until 2.2, `CAP_CHOWN`, `CAP_FOWNER`, `CAP_DAC_OVERRIDE`, `CAP_MAC_ADMIN`
 for `setfiles`; check each in the VM), `SystemCallFilter=@system-service
@@ -98,7 +98,7 @@ CLI. Search, info, list, why, status, generations and dry runs stay in the
 CLI and only read. The timers run their command in the builder too (or as
 `User=nx` units of the same binary).
 
-**2.2 Merge through `io.systemd.sysext` (Varlink).** nxd calls `Merge` /
+**~~2.2 Merge through `io.systemd.sysext` (Varlink).~~** *Done (`nx_activate::varlink`, in nx-activate rather than nx-proto: nxd is its only user; nxd scores 2.5). `List` doesn't say what is merged, so `status --json` stays; nxd keeps `/var` and `/run` writable for tmpfiles.* nxd calls `Merge` /
 `Refresh` / `List` on `/run/systemd/io.systemd.sysext` (polkit action
 `io.systemd.sysext.manage`; nxd is root, so it is allowed) instead of
 running `systemd-sysext`. The merge happens in systemd's process, so nxd

@@ -16,6 +16,7 @@
 pub mod nixconf;
 mod units;
 mod validate;
+mod varlink;
 mod wheel;
 
 use std::ffi::OsStr;
@@ -144,6 +145,12 @@ pub struct Output {
 /// Runs the system's commands (`setfiles`, `systemd-sysext`).
 pub trait Runner {
     fn run(&self, program: &str, args: &[&OsStr]) -> std::io::Result<Output>;
+
+    /// `systemd-sysext refresh`: merges what `/var/lib/extensions` holds
+    /// now. [`System`] asks systemd over Varlink.
+    fn refresh_sysext(&self) -> std::io::Result<Output> {
+        self.run("systemd-sysext", &[OsStr::new("refresh")])
+    }
 }
 
 /// Runs them for real.
@@ -156,6 +163,44 @@ impl Runner for System {
             success: out.status.success(),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    }
+
+    /// Over Varlink, so the merge happens in systemd's mount namespace,
+    /// not nxd's own (`ProtectSystem=` and the rest). Never the command: run
+    /// in nxd's namespace, its merge would be invisible outside it, and the
+    /// check after it would still see it merged.
+    fn refresh_sysext(&self) -> std::io::Result<Output> {
+        let socket = Path::new(varlink::SOCKET);
+        if !socket.exists() {
+            return Ok(Output {
+                success: false,
+                stdout: String::new(),
+                stderr: format!(
+                    "{} is missing: systemd-sysext.socket (systemd 256 or later) must be running",
+                    varlink::SOCKET
+                ),
+            });
+        }
+        let reply = varlink::call(
+            socket,
+            "io.systemd.sysext.Refresh",
+            serde_json::json!({ "class": "sysext" }),
+        )?;
+        Ok(match reply {
+            varlink::Reply::Ok(_) => Output {
+                success: true,
+                ..Output::default()
+            },
+            varlink::Reply::Error(error, parameters) => Output {
+                success: false,
+                stdout: String::new(),
+                stderr: if parameters.as_object().is_some_and(|p| !p.is_empty()) {
+                    format!("{error} {parameters}")
+                } else {
+                    error
+                },
+            },
         })
     }
 }
@@ -410,7 +455,9 @@ fn link(layout: &Layout, target: &Path) -> Result<()> {
 /// `systemd-sysext refresh`. systemd 262 reloads the service manager
 /// itself.
 fn refresh(runner: &dyn Runner) -> Result<()> {
-    let out = sysext_cmd(runner, &["refresh"])?;
+    let out = runner
+        .refresh_sysext()
+        .map_err(|e| spawn("systemd-sysext", &e))?;
     if out.success {
         Ok(())
     } else {

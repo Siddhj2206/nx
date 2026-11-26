@@ -19,7 +19,7 @@ if [[ ${1:-} == record ]]; then
 fi
 # The recorded scores, as this script printed them with `record`.
 baseline='
-nxd@x.service 4.5
+nxd@x.service 2.5
 nx-sync.service 4.3
 nx-refresh.service 4.3
 nx-upgrade.service 4.3

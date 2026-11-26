@@ -100,14 +100,14 @@ hard way.
 
 ## nxd and activation
 
-- The nxd unit must not use `ProtectSystem=`, `PrivateTmp=` or any
-  mount-namespace option: the merge would happen in the unit's own
-  namespace and nothing else would see it.
-  `RestrictNamespaces=` must allow `mnt`: systemd-sysext forks its
-  `(sd-merge)` child into a mount namespace of its own, and with `yes` the
-  merge fails with "Operation not permitted". The timer units don't merge
-  (they ask nxd), so they take the full sandbox; `tests/vm/security.sh`
-  holds every unit's `systemd-analyze security` score.
+- nxd merges through Varlink (`io.systemd.sysext.Refresh` on
+  `/run/systemd/io.systemd.sysext`), never the `systemd-sysext refresh`
+  command: nxd has its own mount namespace (`ProtectSystem=strict`), and a
+  merge run there is invisible outside it while `systemd-sysext status`
+  inside still reports it merged. New mounts on the host propagate into
+  nxd's namespace, so the status check after the refresh sees the real one.
+  `List` names the images found, not what is merged: the check stays
+  `status --json`. A systemd without the socket fails the activation.
 - nxd accepts files owned by root, `nx`, the caller and wheel members, and
   checks again that the extension doesn't hide the booted image's files.
 - nxd runs as root in a directory wheel can write: it writes `current`

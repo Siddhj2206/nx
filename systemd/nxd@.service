@@ -7,21 +7,30 @@ ExecStart=/usr/bin/nxd
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
-# No ProtectSystem=, PrivateTmp=, ProtectHome= or other mount-namespace
-# options: nxd merges the extension over /usr, and in its own mount namespace
-# the merge would be invisible to everything else.
+# nxd asks systemd to merge over Varlink (io.systemd.sysext), so the merge
+# happens in systemd's namespace and nxd can have one of its own (1.1). It
+# writes the state, root's copies and the extension link; sysusers and
+# tmpfiles write /etc, /var and /run for the packages' users and files.
+ProtectSystem=strict
+ReadWritePaths=/var /etc /run
+ProtectHome=yes
+PrivateTmp=yes
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
 RestrictAddressFamilies=AF_UNIX
-# What nxd and the tools it runs need (1.1): systemd-sysext mounts
-# (CAP_SYS_ADMIN); root's copy, sysusers and tmpfiles set owners, modes and
-# file capabilities in /etc, /var and the copy; setfiles labels it.
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_MAC_ADMIN CAP_SETFCAP CAP_MKNOD
-SystemCallFilter=@system-service @mount
+# What nxd and the tools it runs need: owners, modes and file capabilities
+# in /etc, /var and root's copy (sysusers, tmpfiles, the copy), labels
+# (setfiles).
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_MAC_ADMIN CAP_SETFCAP CAP_MKNOD
+SystemCallFilter=@system-service
 SystemCallArchitectures=native
 ProtectClock=yes
 ProtectHostname=yes
-# systemd-sysext merges from a child in its own mount namespace.
-RestrictNamespaces=mnt
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
 MemoryDenyWriteExecute=yes
