@@ -151,6 +151,7 @@ impl Fixture {
             live: Box::new(MoveCurrent),
             journal: nx_core::Journal::off(),
             shim: Some(self.dir.join("nx-shim")),
+            proc: self.dir.join("proc"),
         }
     }
 }
@@ -230,9 +231,25 @@ fn a_host_package_is_planned_built_made_live_and_removed() -> Result<()> {
         "{:?}",
         outcome.changes
     );
+    // A program that has one of its files mapped is named.
+    let pid = f.dir.join("proc/77");
+    std::fs::create_dir_all(&pid)?;
+    std::fs::write(
+        pid.join("maps"),
+        "7f00-7f10 r--p 00000000 00:29 1 /usr/include/xkbcommon/xkbcommon.h\n",
+    )?;
+    std::fs::write(pid.join("comm"), "cc\n")?;
+    let err = SharedBuf::default();
+    let mut ui = Ui::plain(SharedBuf::default(), err.clone());
     let built = s.install(&mut ui, &outcome.all)?;
     assert!(built.generation.lock.host.is_empty());
     assert_eq!(built.generation.lock.parent, Some(n));
+    assert!(
+        err.text()
+            .contains("! 1 program still runs the replaced files until restarted: cc (77)\n"),
+        "{}",
+        err.text()
+    );
     Ok(())
 }
 

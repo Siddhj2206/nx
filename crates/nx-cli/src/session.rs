@@ -44,6 +44,8 @@ pub struct Env {
     /// The `nx-shim` exposed commands link to; `None` finds the one
     /// installed beside nx.
     pub shim: Option<PathBuf>,
+    /// `/proc`, read for programs still running replaced files.
+    pub proc: PathBuf,
 }
 
 impl Env {
@@ -57,6 +59,7 @@ impl Env {
             live: Box::new(crate::live::Nxd),
             journal: Journal::system("nx"),
             shim: None,
+            proc: PathBuf::from("/proc"),
         }
     }
 }
@@ -773,6 +776,18 @@ impl<'m> Session<'m> {
         for nevra in &built.outside_usr {
             ui.warn(format_args!(
                 "{nevra} has files outside /usr, which the extension leaves out"
+            ));
+        }
+        let before = self.current.as_ref().map_or(&[][..], |g| &g.lock.host[..]);
+        let files =
+            crate::restart::replaced(&self.env.state.store(), before, &built.generation.lock.host);
+        let stale = crate::restart::stale(&self.env.proc, &files);
+        if !stale.is_empty() {
+            ui.warn(format_args!(
+                "{} still {} the replaced files until restarted: {}",
+                crate::ui::plural(stale.len(), "program"),
+                crate::ui::agree(stale.len(), "runs", "run"),
+                crate::restart::names(&stale)
             ));
         }
         // The sync below takes the lock itself, once per image.

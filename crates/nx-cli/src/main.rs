@@ -24,6 +24,7 @@ mod outdated;
 mod problems;
 mod remove;
 mod repo;
+mod restart;
 mod rollback;
 mod route;
 mod search;

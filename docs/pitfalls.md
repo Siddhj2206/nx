@@ -128,6 +128,12 @@ hard way.
   start. `systemctl disable` takes no globs: nxd expands `foo@*.service`
   itself. nxd acts only on units the extension ships, never a client's name.
 
+- A refresh swaps the whole `/usr` overlay. A process keeps the files it
+  mapped on the old, detached mount: `/proc/<pid>/maps` names them from
+  that mount's root (`/lib64/libfoo.so.1`, no `/usr`), never `(deleted)`.
+  Inodes of the image's files survive a refresh (overlayfs reports the
+  lower inode); nx's own change with every merge (root's copy).
+
 ## Shell, PATH and the session
 
 - `environment.d` snippets with `${PATH}` belong in `/usr/lib/environment.d`
