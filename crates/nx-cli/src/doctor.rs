@@ -143,6 +143,18 @@ pub fn checks(i: &Inputs) -> Vec<Finding> {
                 ),
                 "the next nx sync --refresh tries again",
             ),
+            Problem::NoChroot {
+                image,
+                release,
+                repos,
+            } => warn(
+                format!(
+                    "{image} moves to Fedora {release}, which {} {} no builds for yet",
+                    repos.join(", "),
+                    ui::agree(repos.len(), "has", "have")
+                ),
+                "nx sync checks again; nx repo remove drops one",
+            ),
             Problem::UpgradeFailed(why) => warn(
                 format!("the weekly tool upgrade failed: {why}"),
                 "nx upgrade --tool shows it",

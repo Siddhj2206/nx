@@ -120,12 +120,34 @@ pub fn notes(state: &State, deployments: Option<&Deployments>) -> Vec<Note> {
                     packages.join(", ")
                 ),
             },
+            Problem::NoChroot {
+                image,
+                release,
+                repos,
+            } => Note {
+                summary: format!("{} not built for Fedora {release} yet", repos.join(", ")),
+                body: format!(
+                    "{} moves to Fedora {release}; until {} builds for it, what nx adds from {} is left out after the reboot.",
+                    capitalized(&image),
+                    if repos.len() == 1 { "it" } else { "they" },
+                    if repos.len() == 1 { "it" } else { "them" },
+                ),
+            },
             Problem::UpgradeFailed(why) => Note {
                 summary: "nx couldn't upgrade your tools".to_owned(),
                 body: format!("{why}. Run nx upgrade to see more."),
             },
         })
         .collect()
+}
+
+/// `the staged image` → `The staged image`.
+fn capitalized(s: &str) -> String {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 /// `$XDG_STATE_HOME/nx/notified`, else `~/.local/state/nx/notified`.
@@ -173,6 +195,28 @@ mod tests {
             self.0.borrow_mut().push(note.summary.clone());
             Ok(())
         }
+    }
+
+    #[test]
+    fn names_the_coprs_a_new_release_lacks() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("nx-notify-chroot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let state = State::new(&dir);
+        std::fs::create_dir_all(state.root())?;
+        select::record_missing_chroots(
+            &state,
+            &BTreeMap::from([("sha256:x".to_owned(), "46 copr:a/b".to_owned())]),
+        );
+        let found = notes(&state, None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            found,
+            [Note {
+                summary: "copr:a/b not built for Fedora 46 yet".into(),
+                body: "An image moves to Fedora 46; until it builds for it, what nx adds from it is left out after the reboot.".into(),
+            }]
+        );
+        Ok(())
     }
 
     #[test]

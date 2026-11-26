@@ -3,8 +3,9 @@
 //! session. The root services leave the records: `sync-failures.json`
 //! (an image with no host tier), `rebuild-failures.json` (an image that
 //! keeps a generation nx meant to rebuild), a generation's `skipped`
-//! (packages left out for an image), `upgrade-failure.json` (the weekly
-//! tool upgrade).
+//! (packages left out for an image), `missing-chroots.json` (COPRs with no
+//! builds for an image's release), `upgrade-failure.json` (the weekly tool
+//! upgrade).
 
 use nx_core::{Deployments, State, select};
 
@@ -31,6 +32,13 @@ pub enum Problem {
     LeftOut {
         image: String,
         packages: Vec<String>,
+    },
+    /// An image moves to a Fedora release some added COPRs have no builds
+    /// for yet.
+    NoChroot {
+        image: String,
+        release: String,
+        repos: Vec<String>,
     },
     /// The weekly tool upgrade failed.
     UpgradeFailed(String),
@@ -85,6 +93,17 @@ pub fn problems(state: &State, deployments: Option<&Deployments>) -> Vec<Problem
             out.push(Problem::LeftOut { image, packages });
         }
     }
+    for (digest, record) in select::missing_chroots(state) {
+        let mut words = record.split_whitespace().map(str::to_owned);
+        let Some(release) = words.next() else {
+            continue;
+        };
+        out.push(Problem::NoChroot {
+            image: role(deployments, &digest),
+            release,
+            repos: words.collect(),
+        });
+    }
     if let Some(why) = select::upgrade_failure(state) {
         out.push(Problem::UpgradeFailed(why));
     }
@@ -127,6 +146,10 @@ mod tests {
             &state,
             &BTreeMap::from([(booted.clone(), "keeps generation 1: no network".into())]),
         );
+        select::record_missing_chroots(
+            &state,
+            &BTreeMap::from([(rollback.clone(), "46 copr:old/thing".into())]),
+        );
         select::record_upgrade_failure(&state, Some("no network"));
         let found = problems(&state, Some(&deployments));
         let _ = std::fs::remove_dir_all(&dir);
@@ -146,6 +169,11 @@ mod tests {
                 Problem::LeftOut {
                     image: "the booted image".into(),
                     packages: vec!["copr-thing".into()]
+                },
+                Problem::NoChroot {
+                    image: "the rollback image".into(),
+                    release: "46".into(),
+                    repos: vec!["copr:old/thing".into()]
                 },
                 Problem::UpgradeFailed("no network".into()),
             ]

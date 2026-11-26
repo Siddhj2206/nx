@@ -17,7 +17,7 @@ use nx_rpm::Refresh;
 
 use crate::host::{self, Machine, Role};
 use crate::session::{Session, Unresolvable};
-use crate::ui::{Problem, Ui};
+use crate::ui::{self, Problem, Ui};
 
 /// Which matching generations `nx sync` builds again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +63,12 @@ pub fn run(
             }
         }
     }
-    let done = deployed(ui, machine, &host::state(), refresh, rebuild)?;
+    let state = host::state();
+    if let Some(current) = Generation::current(&state).ok().flatten() {
+        let missing = missing_chroots(ui, machine, &current.manifest, &nx_rpm::Ureq::new());
+        select::record_missing_chroots(&state, &missing);
+    }
+    let done = deployed(ui, machine, &state, refresh, rebuild)?;
     for &(role, number) in &done.built {
         let mut line = if role == Role::Booted {
             "the booted image's host tier is live".to_owned()
@@ -114,6 +119,49 @@ fn wanted(machine: &Machine) -> Vec<(Role, Deployment)> {
         {
             out.push((role, d.clone()));
         }
+    }
+    out
+}
+
+/// The added COPRs with no builds yet for a staged or rollback image on
+/// another Fedora release than the booted one, by digest, as
+/// [`select::missing_chroots`] records them. Packages from them would be
+/// left out after the reboot; the user hears now.
+fn missing_chroots(
+    ui: &mut Ui,
+    machine: &Machine,
+    manifest: &nx_core::Manifest,
+    http: &dyn nx_rpm::Http,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    if !manifest.repos.iter().any(|r| r.name.starts_with("copr:")) {
+        return out;
+    }
+    let booted = machine.vars().releasever;
+    for (role, d) in wanted(machine) {
+        let Some(digest) = d.image_digest.clone() else {
+            continue;
+        };
+        let Ok(target) = machine.targeting(&d) else {
+            continue;
+        };
+        let vars = target.vars();
+        if role == Role::Booted || vars.releasever == booted {
+            continue;
+        }
+        let missing = crate::repo::missing_chroots(http, manifest, &vars);
+        if missing.is_empty() {
+            continue;
+        }
+        ui.warn(format_args!(
+            "{} moves to Fedora {}, which {} {} no builds for yet: what nx adds from {} is left out",
+            role.image(),
+            vars.releasever,
+            missing.join(", "),
+            ui::agree(missing.len(), "has", "have"),
+            ui::agree(missing.len(), "it", "them"),
+        ));
+        out.insert(digest, format!("{} {}", vars.releasever, missing.join(" ")));
     }
     out
 }

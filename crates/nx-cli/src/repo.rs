@@ -218,6 +218,24 @@ impl Unpinned {
     }
 }
 
+/// The added COPRs with no builds for `vars`' release and arch: COPR has
+/// no `repomd.xml` for that chroot. One that can't be reached isn't named;
+/// the sync that loads it says so.
+pub fn missing_chroots(http: &dyn Http, manifest: &Manifest, vars: &Vars) -> Vec<String> {
+    manifest
+        .repos
+        .iter()
+        .filter_map(|r| {
+            let (base, _) = repo::copr(&r.name, vars)?;
+            let url = format!("{base}repodata/repomd.xml");
+            match http.get(&url) {
+                Err(e) if e.not_found() => Some(r.name.clone()),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
 /// Another added repo with `name`'s id: `copr:a/b` and `copr:a:b` would
 /// share the pool's repo, the cache and the pinned key.
 fn same_id<'a>(m: &'a Manifest, name: &str) -> Option<&'a RepoEntry> {
@@ -442,6 +460,36 @@ mod tests {
             Some("https://packages.microsoft.com/keys/microsoft.asc")
         );
         Ok(())
+    }
+
+    #[test]
+    fn names_the_coprs_without_a_chroot_for_the_release() {
+        let entry = |name: &str| RepoEntry {
+            name: name.into(),
+            baseurl: None,
+            metalink: None,
+            gpgkey: None,
+            priority: None,
+        };
+        let m = Manifest {
+            repos: vec![
+                entry("copr:atim/lazygit"),
+                entry("copr:old/thing"),
+                entry("code"),
+            ],
+            ..Manifest::default()
+        };
+        let http = nx_http::Canned::new([(
+            "https://download.copr.fedorainfracloud.org/results/atim/lazygit/fedora-46-x86_64/repodata/repomd.xml"
+                .to_owned(),
+            b"<repomd/>".to_vec(),
+        )]);
+        let vars = Vars {
+            releasever: "46".into(),
+            basearch: "x86_64".into(),
+        };
+        assert_eq!(missing_chroots(&http, &m, &vars), ["copr:old/thing"]);
+        assert_eq!(http.hits().len(), 2, "only the COPRs are asked");
     }
 
     #[test]

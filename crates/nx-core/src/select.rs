@@ -73,7 +73,22 @@ pub fn record_rebuild_failures(state: &State, failures: &BTreeMap<String, String
     write_record(state, REBUILD_FAILURES, failures);
 }
 
+/// The added COPRs a deployed image's Fedora release has no builds from
+/// yet, by digest: the release, then the repos, space-separated (`46
+/// copr:a/b copr:c/d`). `nx sync` checks a staged or rollback image on
+/// another release than the booted one, so the user hears before the
+/// reboot.
+pub fn missing_chroots(state: &State) -> BTreeMap<String, String> {
+    read_record(state, MISSING_CHROOTS)
+}
+
+/// Replaces the missing chroot record, as [`record_failures`] does.
+pub fn record_missing_chroots(state: &State, missing: &BTreeMap<String, String>) {
+    write_record(state, MISSING_CHROOTS, missing);
+}
+
 const SYNC_FAILURES: &str = "sync-failures";
+const MISSING_CHROOTS: &str = "missing-chroots";
 const REBUILD_FAILURES: &str = "rebuild-failures";
 const UPGRADE_FAILURE: &str = "upgrade-failure";
 

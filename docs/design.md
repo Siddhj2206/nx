@@ -221,7 +221,7 @@ The host tier accepts COPR and other third-party RPM repos through the same pipe
 | Trust | Show the key fingerprint on add and pin it. Packages must verify against the pinned key; a changed key blocks the repo until the user confirms. |
 | Priority | Fedora repos have higher libsolv priority by default. A COPR package with the same name as a Fedora one is used only via `nx add foo@copr:owner/project` or a raised repo priority. |
 | Image protection | No repo can replace or upgrade a package that is in the image (already enforced by the resolver). |
-| Release lag | After a Fedora upgrade a COPR may lack the new release's chroot. Its packages fail to re-resolve and appear in `nx status`; the rest of the host tier proceeds. |
+| Release lag | After a Fedora upgrade a COPR may lack the new release's chroot. Its packages fail to re-resolve and appear in `nx status`; the rest of the host tier proceeds. Before the reboot (1.1), `nx sync` asks each added COPR for the staged or rollback image's release (its `fedora-<v>-<arch>/repodata/repomd.xml`; only a 404 counts, not a failed request) when that release isn't the booted one, and records the missing ones by digest in `missing-chroots.json`, which `nx doctor` and the notification read: "copr:x/y not built for Fedora 46 yet". |
 | Scriptlets | Same translator. COPR packages are more likely to hit unknown scriptlets and get an image hint instead. |
 
 **Example manifest entry**
