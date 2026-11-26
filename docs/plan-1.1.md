@@ -112,7 +112,7 @@ in `nx-proto`, no new crate. Drops the pitfall "the nxd unit must not use
 **2.3 nxd accepts files owned by root or `nx` only.** Root's copy stays,
 with simpler checks.
 
-**2.4 Re-merge only when the host tier changed.** Today every activation
+**2.4 Re-merge only when the host tier changed.** *nxd's half done (`same_extension_merged`; VM: `nx add cowsay` leaves the merge alone). `nx sync`'s carry-over deferred: it needs a second build path for exposure and triggers, to save one resolve.* Today every activation
 copies, labels and refreshes the extension, a tool-only change too, and a
 refresh in systemd 262 also reloads the service manager: `nx add ripgrep`
 runs a daemon-reload and swaps `/usr` under running builds. When the new
@@ -165,7 +165,7 @@ tests in `nx-activate`. A merge that fails is an error that names the
 cause, and `nx doctor` says whether nx's extension is merged. Update ADR-0006's
 "Revisit when".
 
-**4.2 Koji fallback**, if 0.1 shows it never fires. Goes: Koji URLs and
+**4.2 Koji fallback**, if 0.1 shows it never fires. *Deferred past 1.1 (2026-11-26): the telemetry ships with 1.1, so no real machine has recorded anything yet (the laptop runs 1.0.x; the VM's test runs show 0 `koji` entries, which proves nothing). Decide after a few weeks of 1.1 on the laptop: `journalctl NX_FALLBACK=koji`.* Goes: Koji URLs and
 `data/signed/<short key id>/`, `Universe::missing` as a fetch source (it
 stays as an error: "the image's build of X is in no repo").
 

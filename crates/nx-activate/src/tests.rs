@@ -266,6 +266,78 @@ fn boot_stages_the_selected_generation() -> Result<()> {
     Ok(())
 }
 
+/// Gives generation `n` a host package the others lack, so its extension
+/// is not theirs.
+fn differ(l: &Layout, n: u32) -> std::io::Result<()> {
+    let manifest = Manifest {
+        host: nx_core::manifest::Host {
+            packages: vec!["libyaml-devel".into()],
+        },
+        ..Manifest::default()
+    };
+    std::fs::write(
+        l.state.generation_dir(n).join("manifest.toml"),
+        manifest.to_toml().unwrap_or_default(),
+    )
+}
+
+#[test]
+fn a_change_that_leaves_the_extension_only_moves_current() -> Result<()> {
+    let tmp = Tmp::new("same");
+    let l = layout(&tmp, true).map_err(|e| Error::Io {
+        path: tmp.0.clone(),
+        source: e,
+    })?;
+    activate(&l, &Fake::new(), 1, &only_uid())?;
+    let linked = std::fs::read_link(l.link()).map_err(|source| Error::Io {
+        path: l.link(),
+        source,
+    })?;
+    // Generation 2 differs from 1 only in what isn't in the extension.
+    let fake = Fake::new();
+    activate(&l, &fake, 2, &only_uid())?;
+    assert_eq!(
+        fake.calls(),
+        ["systemd-sysext status"],
+        "no copy, label or refresh"
+    );
+    assert_eq!(l.state.current_number()?, Some(2));
+    assert_eq!(std::fs::read_link(l.link()).ok(), Some(linked));
+    // Not merged after all (someone ran systemd-sysext unmerge): merge.
+    let unmerged = Fake {
+        merged: "[]",
+        ..Fake::new()
+    };
+    activate(&l, &unmerged, 1, &only_uid()).err();
+    assert!(
+        unmerged
+            .calls()
+            .contains(&"systemd-sysext refresh".to_owned())
+    );
+    // A host change merges.
+    let tmp2 = Tmp::new("same-2");
+    let l2 = layout(&tmp2, true).map_err(|e| Error::Io {
+        path: tmp2.0.clone(),
+        source: e,
+    })?;
+    activate(&l2, &Fake::new(), 1, &only_uid())?;
+    differ(&l2, 2).map_err(|source| Error::Io {
+        path: l2.state.root().to_owned(),
+        source,
+    })?;
+    let fake = Fake::new();
+    activate(&l2, &fake, 2, &only_uid())?;
+    assert_eq!(
+        fake.calls(),
+        [
+            "setfiles",
+            "systemd-sysext refresh",
+            "systemd-sysext status"
+        ]
+    );
+    Ok(())
+}
+
 #[test]
 fn a_failed_merge_is_an_error_and_puts_the_old_one_back() -> Result<()> {
     let tmp = Tmp::new("failed");
@@ -300,6 +372,10 @@ fn a_failed_merge_is_an_error_and_puts_the_old_one_back() -> Result<()> {
             self.0.run(program, args)
         }
     }
+    differ(&l, 2).map_err(|source| Error::Io {
+        path: l.state.root().to_owned(),
+        source,
+    })?;
     let runner = FailsOnce(Fake::new(), RefCell::new(false));
     let err = activate(&l, &runner, 2, &only_uid()).err();
     assert!(

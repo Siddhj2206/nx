@@ -182,12 +182,20 @@ pub fn activate(
     number: u32,
     allowed: &dyn Fn(u32) -> bool,
 ) -> Result<Activated> {
-    let valid = validate(layout, number, allowed)?;
-    let merged = merged_now(layout);
     let mut services = Services::default();
     if let Some(dir) = &layout.nix_conf {
         nixconf::clean(dir, runner, &mut services);
     }
+    // A change that leaves the extension as it is (the tool tier's): only
+    // `current` moves. A refresh would copy and label the tree again, swap
+    // `/usr` under running programs and reload the service manager.
+    let new = validate::checked(layout, number, allowed)?;
+    if same_extension_merged(layout, runner, &new) {
+        layout.state.set_current(number)?;
+        return Ok(Activated { services });
+    }
+    let valid = validate(layout, number, allowed)?;
+    let merged = merged_now(layout);
     let transition = match &merged {
         Some((old, ext)) => {
             let t = units::plan(old, &valid.activation);
@@ -256,6 +264,42 @@ fn merged_now(layout: &Layout) -> Option<(nx_core::Activation, PathBuf)> {
         .filter(|t| t.is_dir())
         .unwrap_or_else(|| g.sysext());
     Some((g.activation, ext))
+}
+
+/// Whether `new`'s extension is the one merged now: the current generation
+/// is another whose extension follows from the same inputs (the manifest's
+/// host packages and scriptlet choices, the host packages locked, the image,
+/// its release, the nx that built it, the activation record and the
+/// extension-release file), root's copy of it is linked, and systemd-sysext
+/// has it merged. The tool tier lives beside the extension, not in it.
+fn same_extension_merged(layout: &Layout, runner: &dyn Runner, new: &nx_core::Generation) -> bool {
+    let Some(old) = layout
+        .state
+        .current_number()
+        .ok()
+        .flatten()
+        .filter(|&n| n != new.number)
+        .and_then(|n| nx_core::Generation::read(&layout.state, n).ok())
+    else {
+        return false;
+    };
+    let release = |g: &nx_core::Generation| {
+        std::fs::read_to_string(g.sysext().join(nx_core::generation::EXTENSION_RELEASE)).ok()
+    };
+    let linked = layout
+        .linked()
+        .is_some_and(|t| t.parent() == Some(layout.merged.as_path()) && t.is_dir());
+    linked
+        && old.manifest.host == new.manifest.host
+        && old.manifest.scriptlets == new.manifest.scriptlets
+        && old.lock.host == new.lock.host
+        && old.lock.image == new.lock.image
+        && old.lock.release == new.lock.release
+        && old.lock.builder == new.lock.builder
+        && old.activation == new.activation
+        && release(&old).is_some()
+        && release(&old) == release(new)
+        && check_merged(runner).is_ok()
 }
 
 /// Labels root's copy, points `current` at `number`, links the copy and

@@ -156,7 +156,7 @@ strike it from here once done, and record the decision in `design.md`.
     `.repo` with only a `mirrorlist` can't sync.
 19. **Fixed.** It watches the two record files and the generations. Was: `nx-notify.path` (`PathChanged=/var/lib/nx`) fires on every mutating
     command (the lock file's close-after-write), not only on failures.
-20. **Documented** (design, *Techniques* 8): a second path for tool-only changes isn't worth 240 ms. Was: Every activation runs `setfiles` and `systemd-sysext refresh`, tool-only
+20. **Fixed in 1.1** (design, *Techniques* 8): nxd only moves `current` when the extension is unchanged; it was the refresh's `/usr` swap and daemon-reload that mattered, not 240 ms. In 1.0 it was documented as not worth a second path. Was: Every activation runs `setfiles` and `systemd-sysext refresh`, tool-only
     changes included; the design says only when host-tier content changed.
     Fine, but say so.
 21. **Kept.** Fine at today's sizes; noted here. Was: `Universe::attribute` re-solves once per spec on every plan, and

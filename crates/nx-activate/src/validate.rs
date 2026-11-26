@@ -53,14 +53,10 @@ pub fn wheel_uids(root: &Path) -> Vec<u32> {
         .collect()
 }
 
-/// Checks generation `number` of `layout`'s state and copies its extension
-/// tree to root's own under [`Layout::merged`]. Files may be owned by root
-/// or by a uid `allowed` accepts (nx's user, the caller, wheel); nothing
-/// may be writable by others, setuid, setgid, carry file capabilities or
-/// be a device, socket or FIFO. The copy is root's, writable by no one
-/// else; the image and release checks run on it, so what was checked is
-/// what is merged.
-pub fn validate(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> Result<Validated> {
+/// The checks on generation `number` that come before the copy: its
+/// directory, and its extension tree's, belong to root or a uid `allowed`
+/// accepts and are writable by no one else. Returns it, read.
+pub fn checked(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> Result<Generation> {
     let refuse = |reason: String| Error::Refused { number, reason };
     let root = layout.state.generation_dir(number);
     let owned = |uid: u32| uid == 0 || allowed(uid);
@@ -87,6 +83,21 @@ pub fn validate(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> 
                 .into(),
         ));
     }
+    Ok(generation)
+}
+
+/// Checks generation `number` of `layout`'s state and copies its extension
+/// tree to root's own under [`Layout::merged`]. Files may be owned by root
+/// or by a uid `allowed` accepts (nx's user, the caller, wheel); nothing
+/// may be writable by others, setuid, setgid, carry file capabilities or
+/// be a device, socket or FIFO. The copy is root's, writable by no one
+/// else; the image and release checks run on it, so what was checked is
+/// what is merged.
+pub fn validate(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> Result<Validated> {
+    let refuse = |reason: String| Error::Refused { number, reason };
+    let owned = |uid: u32| uid == 0 || allowed(uid);
+    let generation = checked(layout, number, allowed)?;
+    let sysext = layout.state.generation_dir(number).join("sysext");
     let sysext = std::fs::canonicalize(&sysext)
         .map_err(|e| refuse(format!("can't resolve {}: {e}", sysext.display())))?;
     let copy = new_copy(layout, number)?;
