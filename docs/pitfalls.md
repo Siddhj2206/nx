@@ -103,6 +103,11 @@ hard way.
 - The nxd unit must not use `ProtectSystem=`, `PrivateTmp=` or any
   mount-namespace option: the merge would happen in the unit's own
   namespace and nothing else would see it.
+  `RestrictNamespaces=` must allow `mnt`: systemd-sysext forks its
+  `(sd-merge)` child into a mount namespace of its own, and with `yes` the
+  merge fails with "Operation not permitted". The timer units don't merge
+  (they ask nxd), so they take the full sandbox; `tests/vm/security.sh`
+  holds every unit's `systemd-analyze security` score.
 - nxd accepts files owned by root, `nx`, the caller and wheel members, and
   checks again that the extension doesn't hide the booted image's files.
 - nxd runs as root in a directory wheel can write: it writes `current`

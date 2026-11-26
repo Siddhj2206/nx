@@ -14,3 +14,14 @@ NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
 RestrictAddressFamilies=AF_UNIX
+# What nxd and the tools it runs need (1.1): systemd-sysext mounts
+# (CAP_SYS_ADMIN); root's copy, sysusers and tmpfiles set owners, modes and
+# file capabilities in /etc, /var and the copy; setfiles labels it.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_MAC_ADMIN CAP_SETFCAP CAP_MKNOD
+SystemCallFilter=@system-service @mount
+SystemCallArchitectures=native
+ProtectClock=yes
+ProtectHostname=yes
+# systemd-sysext merges from a child in its own mount namespace.
+RestrictNamespaces=mnt
+MemoryDenyWriteExecute=yes

@@ -42,7 +42,7 @@ derivation, mirror fallback, a sysext merge that failed. After a few weeks
 
 ## Phase 1: systemd hardening, no change in behaviour
 
-**1.1 Sandbox `nx-sync`, `nx-refresh`, `nx-upgrade`.** They activate
+**~~1.1 Sandbox `nx-sync`, `nx-refresh`, `nx-upgrade`.~~** *Done (9.4 → 4.3; nix needed nothing writable).* They activate
 through nxd (`live.rs`), so the merge happens in nxd's namespace and
 mount-namespace options are safe here:
 
@@ -70,14 +70,14 @@ Check that `nix eval`/`nix build` (the daemon socket under `/nix/var`) and
 the bootc deployment reads under `/sysroot` work read-only. Contains audit
 6's remainder until Phase 2 closes it.
 
-**1.2 Harden `nxd@.service` without mount namespaces.** Add
+**~~1.2 Harden `nxd@.service` without mount namespaces.~~** *Done (8.4 → 4.5; `RestrictNamespaces=mnt`, not `yes`: sysext's merge child needs one).* Add
 `CapabilityBoundingSet=` (what it uses: `CAP_SYS_ADMIN` for the refresh
 until 2.2, `CAP_CHOWN`, `CAP_FOWNER`, `CAP_DAC_OVERRIDE`, `CAP_MAC_ADMIN`
 for `setfiles`; check each in the VM), `SystemCallFilter=@system-service
 @mount`, `SystemCallArchitectures=native`, `ProtectClock`,
 `ProtectHostname`, `RestrictNamespaces`, `MemoryDenyWriteExecute`.
 
-**1.3 Gate the exposure.** `tests/vm/` records `systemd-analyze security`
+**~~1.3 Gate the exposure.~~** *Done (`tests/vm/security.sh`).* `tests/vm/` records `systemd-analyze security`
 for each unit and fails if a score gets worse.
 
 *Exit:* m3–m7 pass unchanged with the sandboxed units.
