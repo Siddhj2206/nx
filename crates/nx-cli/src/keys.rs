@@ -14,6 +14,7 @@ use nx_core::{Generation, LockedRepo, Manifest, State};
 use nx_rpm::{Repo, RepoKeys};
 
 use crate::host::{self, Machine};
+use crate::ui::Problem;
 
 /// Where pinned keys are.
 pub fn dir(state: &State) -> PathBuf {
@@ -193,13 +194,69 @@ impl Keys {
         Ok(Some(text))
     }
 
-    /// What to suggest when an added repo's package fails to verify.
-    pub fn change_hint(&self, id: &str) -> String {
-        self.added.get(id).map_or_else(String::new, |name| {
-            format!(
-                " (if {name} changed its signing key, check the new one and run nx repo add {name} --new-key)"
-            )
-        })
+    /// The name an added repo was added as.
+    pub fn name_of(&self, id: &str) -> Option<String> {
+        self.added.get(id).cloned()
+    }
+}
+
+/// Whether `e` is a package that failed its signature check.
+pub fn bad_signature(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| {
+        matches!(
+            c.downcast_ref::<nx_librpm::Error>(),
+            Some(nx_librpm::Error::Verify { .. } | nx_librpm::Error::Unsigned { .. })
+        )
+    })
+}
+
+/// `nevra`, from the added repo `name`, failed its signature check against
+/// the key pinned for it (`pinned`, its fingerprints). Fetches the key the
+/// repo serves now: a different one is a rotation, shown old and new with
+/// the command that trusts it; the same one is a bad package.
+pub fn refused(
+    http: &dyn nx_rpm::Http,
+    repo: &Repo,
+    name: &str,
+    pinned: &[String],
+    nevra: &str,
+    why: &anyhow::Error,
+) -> Problem {
+    let served = repo
+        .gpgkey
+        .iter()
+        .find(|k| nx_core::Https::parse(k).is_some())
+        .context("it names no https key")
+        .and_then(|url| {
+            let text = http.get(url)?;
+            let mut now = nx_librpm::fingerprints(&String::from_utf8_lossy(&text))?;
+            now.sort();
+            now.dedup();
+            Ok(now)
+        });
+    let trust = format!("nx repo add {name} --new-key");
+    match served {
+        Ok(now) if now != pinned => Problem::new(format!("{name} signs with a new key"))
+            .reason(format!("{nevra} isn't signed with the key pinned for it"))
+            .reason(format!("pinned:     {}", pinned.join(", ")))
+            .reason(format!("served now: {}", now.join(", ")))
+            .fix("If the repo's owner announced the new key, trust it", trust),
+        Ok(_) => Problem::new(format!("{nevra} from {name} fails its signature check"))
+            .reason(Problem::from_error(why).one_line())
+            .reason(format!(
+                "{name} still serves the key pinned for it: the package, not the key, is wrong"
+            ))
+            .fix("Try again later", "nx sync --refresh"),
+        Err(e) => Problem::new(format!("{nevra} from {name} fails its signature check"))
+            .reason(Problem::from_error(why).one_line())
+            .reason(format!(
+                "couldn't fetch the key {name} serves now: {}",
+                Problem::from_error(&e).one_line()
+            ))
+            .fix(
+                "If it changed its signing key, check the new one and trust it",
+                trust,
+            ),
     }
 }
 
@@ -251,6 +308,66 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nx-cli-keys-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn a_rotated_key_shows_old_and_new_and_how_to_trust_it() -> Result<()> {
+        let repo = copr()?;
+        let pinned_text = std::fs::read_to_string(testdata("copr-lilay-topgrade.gpg"))?;
+        let pinned = nx_rpm::keyring(&repo, Path::new("/"), Some(&pinned_text))?;
+        // Signed with another key than the one pinned.
+        let package = testdata("dbus-broker-37-9.fc45.x86_64.rpm");
+        let why = anyhow::Error::new(
+            nx_librpm::metadata(&package, &pinned.keyring)
+                .err()
+                .context("verified with the wrong key")?,
+        );
+        assert!(bad_signature(&why.context("reading it")));
+        let why = anyhow::anyhow!("x");
+        assert!(!bad_signature(&why));
+
+        let new_text = std::fs::read_to_string(testdata("RPM-GPG-KEY-fedora-45-primary"))?;
+        let url = repo.gpgkey[0].clone();
+        let new = nx_librpm::fingerprints(&new_text)?;
+        let rotated = nx_http::Canned::new([(url.clone(), new_text.into_bytes())]);
+        let name = "copr:lilay/topgrade";
+        let p = refused(
+            &rotated,
+            &repo,
+            name,
+            &pinned.fingerprints,
+            "topgrade-16.0.2-1.fc45.x86_64",
+            &why,
+        );
+        assert_eq!(p.headline, "copr:lilay/topgrade signs with a new key");
+        assert_eq!(
+            p.reasons,
+            [
+                "topgrade-16.0.2-1.fc45.x86_64 isn't signed with the key pinned for it".to_owned(),
+                format!("pinned:     {}", pinned.fingerprints.join(", ")),
+                format!("served now: {}", new.join(", ")),
+            ]
+        );
+        assert_eq!(p.fixes[0].run, "nx repo add copr:lilay/topgrade --new-key");
+
+        let same = nx_http::Canned::new([(url, pinned_text.into_bytes())]);
+        let p = refused(&same, &repo, name, &pinned.fingerprints, "topgrade", &why);
+        assert_eq!(
+            p.headline,
+            "topgrade from copr:lilay/topgrade fails its signature check"
+        );
+        assert!(p.fixes.iter().all(|f| !f.run.contains("--new-key")));
+        let offline = nx_http::Canned::default();
+        let p = refused(
+            &offline,
+            &repo,
+            name,
+            &pinned.fingerprints,
+            "topgrade",
+            &why,
+        );
+        assert_eq!(p.fixes[0].run, "nx repo add copr:lilay/topgrade --new-key");
+        Ok(())
     }
 
     #[test]

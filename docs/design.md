@@ -463,7 +463,7 @@ On Neptuno the units are declared in `build/packages/*.toml` like every other un
 
 | Scenario | Risk | nx behavior | User sees |
 | --- | --- | --- | --- |
-| COPR rotates its signing key | Possible compromise | Repo blocked until the user confirms the new fingerprint | Prompt on next `upgrade` / `add` |
+| COPR rotates its signing key | Possible compromise | Repo blocked until the user confirms the new fingerprint. A package from an added repo that fails its signature check makes nx fetch the key the repo serves now (1.1, `keys::refused`): a different key is a rotation, a matching one a bad package | `nx add` / `upgrade` fail with "copr:x/y signs with a new key", the pinned and served fingerprints, and `nx repo add copr:x/y --new-key` to run |
 | COPR has no build for a new Fedora release yet | Package missing after reboot | Excluded from the staged generation; listed in the pre-reboot notification; retried on each metadata refresh | "foo (copr:x/y) unavailable for F44; will retry" |
 | COPR rebuilds the same version (release bump only) | Churn | Treated as a normal update | Normal upgrade |
 | COPR package collides with a newer Fedora package | Silent swap | Fedora wins unless the user pinned the COPR | Nothing, or a note in `nx info` |

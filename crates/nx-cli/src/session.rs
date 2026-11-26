@@ -887,19 +887,40 @@ impl<'m> Session<'m> {
                     .with_context(|| format!("no keys for {nevra}"))?
                     .repo
                     .clone();
-                let hint = self.keys.change_hint(&repo.id);
+                let name = self.keys.name_of(&repo.id);
                 let repo_keys = self.keys.get(&repo)?;
-                let stage = store.stage(guard, &from.sha256, |dest| -> Result<()> {
-                    let unpacked = nx_librpm::unpack(file, &repo_keys.keyring, dest)
-                        .with_context(|| format!("unpacking {nevra}{hint}"))?;
-                    state::write_meta(dest, &unpacked.meta)?;
-                    Ok(())
-                })?;
+                let http = &*self.env.http;
+                // An added repo's package that fails its signature check:
+                // most likely the repo rotated its key (design, *COPR and
+                // third-party repos*).
+                let refused = |e: anyhow::Error| -> anyhow::Error {
+                    match &name {
+                        Some(name) if crate::keys::bad_signature(&e) => crate::keys::refused(
+                            http,
+                            &repo,
+                            name,
+                            &repo_keys.fingerprints,
+                            &nevra,
+                            &e,
+                        )
+                        .into(),
+                        _ => e,
+                    }
+                };
+                let stage = store
+                    .stage(guard, &from.sha256, |dest| -> Result<()> {
+                        let unpacked = nx_librpm::unpack(file, &repo_keys.keyring, dest)
+                            .with_context(|| format!("unpacking {nevra}"))?;
+                        state::write_meta(dest, &unpacked.meta)?;
+                        Ok(())
+                    })
+                    .map_err(refused)?;
                 if stage.is_none() && store.meta(&from.sha256)?.is_none() {
                     // In the store, from before scriptlets were read: add
                     // the record from the file's verified header.
                     let meta = nx_librpm::metadata(file, &repo_keys.keyring)
-                        .with_context(|| format!("reading {nevra}{hint}"))?;
+                        .with_context(|| format!("reading {nevra}"))
+                        .map_err(refused)?;
                     state::write_meta(&store.path(&from.sha256), &meta)?;
                 }
                 staged.extend(stage);
