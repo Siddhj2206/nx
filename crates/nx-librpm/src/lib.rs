@@ -202,6 +202,13 @@ pub fn metadata(path: &Path, keyring: &Keyring) -> Result<PackageMeta> {
     Package::open(path, keyring)?.meta()
 }
 
+/// Verifies `path` like [`verify`] and lists every path its signed header
+/// names, as the RPM names it (`/usr/bin/foo`, `/lib/modules/…`).
+pub fn paths(path: &Path, keyring: &Keyring) -> Result<Vec<String>> {
+    let list = Package::open(path, keyring)?.format("[%{FILENAMES}\n]")?;
+    Ok(list.lines().map(str::to_owned).collect())
+}
+
 /// An open, verified package file.
 struct Package {
     path: PathBuf,

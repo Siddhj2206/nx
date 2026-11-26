@@ -90,6 +90,18 @@ fn unpacks_the_payload() -> Result<()> {
 }
 
 #[test]
+fn lists_every_path_without_unpacking() -> Result<()> {
+    let listed = paths(&testdata(RPM), &fedora()?)?;
+    assert!(
+        listed.contains(&"/usr/lib64/pkgconfig/xkbcommon.pc".to_owned()),
+        "{listed:?}"
+    );
+    assert!(listed.iter().all(|p| p.starts_with('/')), "{listed:?}");
+    assert!(paths(&testdata(RPM), &Keyring::new()?).is_err());
+    Ok(())
+}
+
+#[test]
 fn refuses_to_unpack_over_files() -> Result<()> {
     let dir = TempDir::new("twice");
     unpack(&testdata(RPM), &fedora()?, &dir.0)?;

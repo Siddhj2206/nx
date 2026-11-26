@@ -158,6 +158,7 @@ pub fn run(ui: &mut Ui, machine: &Machine, specs: &[String], opts: &Options) -> 
         return Ok(());
     }
     let generation = if opts.dry_run {
+        session.check_image_only(ui, &outcome.all)?;
         None
     } else {
         Some(session.install(ui, &outcome.all)?.generation.number)

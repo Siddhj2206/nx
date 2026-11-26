@@ -264,6 +264,12 @@ fn a_dry_run_plans_and_changes_nothing() -> Result<()> {
         s.install(&mut ui, &outcome.all).is_err(),
         "a dry run can't build"
     );
+    // The image hint reads the named package's header, from the package
+    // cache: nothing goes into the store.
+    s.check_image_only(&mut ui, &outcome.all)?;
+    let cache = crate::host::cache_dir_for(&f.state())?.join("packages");
+    assert!(cache.join(RPM).is_file());
+    assert!(!f.state().store().contains(&outcome.all[0].package.sha256));
     assert_eq!(f.state().generations()?, Vec::<u32>::new());
     Ok(())
 }

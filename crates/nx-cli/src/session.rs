@@ -589,13 +589,7 @@ impl<'m> Session<'m> {
         manifest: &Manifest,
         all: &[Planned],
     ) -> Result<Built> {
-        let asked = |name: &str| {
-            manifest
-                .host
-                .packages
-                .iter()
-                .any(|s| s.split('@').next() == Some(name))
-        };
+        let asked = |name: &str| names_package(manifest, name);
         // What the manifest names first: an image-only package is refused
         // before its dependencies are downloaded.
         let (first, rest): (Vec<Planned>, Vec<Planned>) =
@@ -653,6 +647,52 @@ impl<'m> Session<'m> {
         .map_err(|e| refusal_error(e, all))?;
         crate::tool::add_roots(&*self.env.nix, &built.generation)?;
         Ok(built)
+    }
+
+    /// The image hint for a dry run, which can't unpack into the store: the
+    /// packages the manifest names (not their dependencies) are downloaded
+    /// into the package cache and their file lists read from the verified
+    /// header. A package already in the store is read there.
+    pub fn check_image_only(&mut self, ui: &mut Ui, all: &[Planned]) -> Result<()> {
+        let manifest = self.manifest.clone();
+        let first: Vec<Planned> = all
+            .iter()
+            .filter(|p| names_package(&manifest, &p.package.name))
+            .cloned()
+            .collect();
+        let mut files = self.fetch(ui, &first)?;
+        let store = self.env.state.store();
+        let mut found = Vec::new();
+        for p in &first {
+            let from = self.source(p, &mut files)?;
+            let why = match &from.file {
+                None => {
+                    let dir = store.path(&from.sha256);
+                    image_only_reason(&|d| has_entries(&dir.join(d)))
+                }
+                Some(file) => {
+                    let nevra = p.package.nevra();
+                    let repo = self
+                        .universe
+                        .repo(&from.repo)
+                        .with_context(|| format!("no keys for {nevra}"))?
+                        .repo
+                        .clone();
+                    let keys = self.keys.get(&repo)?;
+                    let paths = nx_librpm::paths(file, &keys.keyring)
+                        .with_context(|| format!("reading {nevra}"))?;
+                    image_only_reason(&|d| lists_under(&paths, d))
+                }
+            };
+            if let Some(why) = why {
+                found.push((p.package.name.clone(), why));
+            }
+        }
+        if found.is_empty() {
+            Ok(())
+        } else {
+            Err(image_hint(&found))
+        }
     }
 
     /// The tool tier for this image: which commands each package exposes,
@@ -953,6 +993,7 @@ pub fn finish_as(
     head: Option<&str>,
 ) -> Result<()> {
     let generation = if session.dry_run {
+        session.check_image_only(ui, &outcome.all)?;
         None
     } else {
         Some(session.install(ui, &outcome.all)?.generation.number)
@@ -1008,14 +1049,41 @@ fn image_only(
         .filter(|p| asked(&p.name))
         .filter_map(|p| {
             let dir = root(&p.sha256);
-            IMAGE_ONLY
-                .iter()
-                .find(|(path, _)| {
-                    std::fs::read_dir(dir.join(path)).is_ok_and(|mut d| d.next().is_some())
-                })
-                .map(|(_, why)| (p.name.clone(), *why))
+            image_only_reason(&|d| has_entries(&dir.join(d))).map(|why| (p.name.clone(), why))
         })
         .collect()
+}
+
+/// Why a package with something under each [`IMAGE_ONLY`] directory for
+/// which `has` says so only works from the image.
+fn image_only_reason(has: &dyn Fn(&str) -> bool) -> Option<&'static str> {
+    IMAGE_ONLY
+        .iter()
+        .find(|(dir, _)| has(dir))
+        .map(|(_, why)| *why)
+}
+
+/// Whether an RPM's file list (`/lib/modules/…`) has a path under `dir`
+/// (`lib/modules`).
+fn lists_under(paths: &[String], dir: &str) -> bool {
+    paths.iter().any(|f| {
+        f.trim_start_matches('/')
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
+
+fn has_entries(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some())
+}
+
+/// Whether the manifest's host tier names the package `name`.
+fn names_package(manifest: &Manifest, name: &str) -> bool {
+    manifest
+        .host
+        .packages
+        .iter()
+        .any(|s| s.split('@').next() == Some(name))
 }
 
 /// The packages of `built` whose skipped scriptlets are news: the build
@@ -1432,6 +1500,17 @@ mod tests {
         assert_eq!(still_left_out(&skipped, &specs, &v(&["a"])), v(&["b"]));
         // Removed from the manifest: nothing to leave out.
         assert_eq!(still_left_out(&skipped, &v(&["b", "c"]), &[]), v(&["b"]));
+    }
+
+    #[test]
+    fn a_header_file_list_gets_the_image_hint_too() {
+        let paths = ["/lib/modules/6.17.1/extra/foo.ko".to_owned()];
+        assert_eq!(
+            image_only_reason(&|d| lists_under(&paths, d)),
+            Some("ships kernel modules, which only the image's kernel can load")
+        );
+        let paths = ["/usr/lib/modulesfoo".to_owned(), "/usr/bin/foo".to_owned()];
+        assert_eq!(image_only_reason(&|d| lists_under(&paths, d)), None);
     }
 
     #[test]

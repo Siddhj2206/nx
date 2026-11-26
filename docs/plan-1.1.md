@@ -188,7 +188,7 @@ do what* table becomes two rows.
 
 ## Phase 5: the rest of the audit
 
-**5.1 Audit 3: the image hint on `--dry-run`.** A dry run downloads the
+**~~5.1 Audit 3: the image hint on `--dry-run`.~~** *Done (`Session::check_image_only`, `nx_librpm::paths`).* A dry run downloads the
 packages the manifest names (not their dependencies) into the package
 cache and runs the hint on their file lists, as a real run already does.
 

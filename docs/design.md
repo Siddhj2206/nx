@@ -160,6 +160,8 @@ nx never touches the image. It does not edit the Containerfile, build images, or
 - A suggested Containerfile line, printed only: `RUN dnf install -y akmod-nvidia`.
 - Any installed host-tier packages that depend on it.
 
+**When** (as built): for the packages the manifest names (a dependency with such content is the scriptlet translator's), by the directories the RPM ships as it names them: `lib/modules` and `usr/lib/modules`, `usr/share/selinux/packages`, `usr/lib/dracut/modules.d`. A real run downloads and unpacks the named packages first, so the hint comes before their dependencies are fetched. A dry run (1.1) downloads the named packages into the package cache and reads their file lists from the verified header (`nx_librpm::paths`), without touching the store.
+
 **After the user adds it to their image**
 
 - On the next image digest, nx sees the package in the image's rpmdb, clears the hint, and drops any host-tier copies the image now provides.

@@ -25,9 +25,8 @@ strike it from here once done, and record the decision in `design.md`.
    was downloaded and unpacked.* The packages the manifest names are now
    fetched and unpacked first and checked before their dependencies are
    downloaded. VM: `m7.sh hint` (usbguard-selinux no longer fetches
-   usbguard and libqb). Still open: `--dry-run` can't give the hint, since it
-   needs the files; doing so would need the file list from the header
-   (download the named packages only, or a range request).
+   usbguard and libqb). `--dry-run` gives it too (1.1): it downloads the named
+   packages only and reads the file list from the header.
 4. **Fixed.** *`nx why` dated "added in" by generation numbers.* Generations
    for other images and ones a rollback left sit between the numbers; it
    now follows `parent` (`why::added_in`, tested).
