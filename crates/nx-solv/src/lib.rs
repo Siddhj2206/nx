@@ -327,8 +327,12 @@ impl Pool {
 
     fn select_any(&self, spec: &str) -> Result<Vec<SolvableId>> {
         let spec = cstr(spec)?;
+        // FILELIST matches a path against file lists (libsolv applies it
+        // only to a spec that starts with `/`): PROVIDES alone knows a path
+        // only when some package requires that file.
         let flags = sys::SELECTION_NAME
             | sys::SELECTION_PROVIDES
+            | sys::SELECTION_FILELIST
             | sys::SELECTION_GLOB
             | sys::SELECTION_CANON
             | sys::SELECTION_DOTARCH
