@@ -2,8 +2,9 @@
 # (dev/release tags, release.yml publishes the GitHub release), for every
 # Fedora release in support and rawhide, on both architectures.
 specfile_path: nx.spec
+# The package is nx-bootc (nx.spec says why); the project and command, nx.
 upstream_package_name: nx
-downstream_package_name: nx
+downstream_package_name: nx-bootc
 upstream_tag_template: v{version}
 
 jobs:

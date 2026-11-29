@@ -5,7 +5,10 @@
 # The release profile strips the binaries: no debuginfo to extract.
 %global debug_package %{nil}
 
-Name:           nx
+# Not `nx`: Fedora's nx-libs (NX remote desktop) provides `nx` and
+# obsoletes `nx < 3.5.0-19`, so dnf would replace a package of that name.
+# Only the package is renamed: no Fedora package ships nx's files.
+Name:           nx-bootc
 Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Package manager for Fedora bootc systems
@@ -45,6 +48,8 @@ cargo build --release --locked
 
 %install
 dev/install-tree target/release %{buildroot}
+# %%license installs it under the package's name.
+rm -r %{buildroot}%{_datadir}/licenses/nx
 
 %post
 %systemd_post nxd.socket nx-build.socket nx-select.service nx-sync.service nx-refresh.timer nx-upgrade.timer
