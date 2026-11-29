@@ -10,7 +10,7 @@ use std::time::Duration;
 use nx_core::Fallback;
 use nx_proto::{Request, Response};
 
-use crate::{ACTION_ACTIVATE, Context, Error, Peer, Result};
+use crate::{ACTION_ACTIVATE, Context, Error, Result};
 
 /// A client that connects and says nothing must not hold nxd forever.
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -52,7 +52,7 @@ pub fn handle(stream: UnixStream, ctx: &Context) {
 }
 
 fn respond(stream: &UnixStream, ctx: &Context) -> Result<Response> {
-    let peer = peer(stream).map_err(Error::Peer)?;
+    let peer = nx_proto::auth::peer(stream).map_err(Error::Peer)?;
     stream
         .set_read_timeout(Some(READ_TIMEOUT))
         .map_err(Error::Peer)?;
@@ -62,8 +62,9 @@ fn respond(stream: &UnixStream, ctx: &Context) -> Result<Response> {
         Request::Activate { generation } => {
             ctx.authorizer.check(peer, ACTION_ACTIVATE)?;
             let _guard = lock(&ctx.lock)?;
-            // Root, the owner of the state directory (nx), the caller and
-            // the other administrators may own what they hand over.
+            // Root and the owner of the state directory (nx) may own what
+            // is handed over: the builder writes it all (design, *The
+            // builder*).
             let state = ctx.layout.state.root();
             let nx = std::fs::metadata(state)
                 .map_err(|source| Error::Io {
@@ -71,8 +72,7 @@ fn respond(stream: &UnixStream, ctx: &Context) -> Result<Response> {
                     source,
                 })?
                 .uid();
-            let wheel = nx_activate::Wheel::new(&*ctx.runner, &ctx.layout.root);
-            let allowed = |uid: u32| uid == nx || uid == peer.uid || wheel.is_member(uid);
+            let allowed = |uid: u32| uid == nx;
             let layout = nx_activate::Layout {
                 image: (ctx.image)(),
                 ..ctx.layout.clone()
@@ -96,14 +96,6 @@ fn respond(stream: &UnixStream, ctx: &Context) -> Result<Response> {
             })
         }
     }
-}
-
-fn peer(stream: &UnixStream) -> std::io::Result<Peer> {
-    let cred = rustix::net::sockopt::socket_peercred(stream)?;
-    Ok(Peer {
-        pid: cred.pid.as_raw_nonzero().get(),
-        uid: cred.uid.as_raw(),
-    })
 }
 
 /// How long a request waits for another to finish before giving up.
@@ -144,6 +136,7 @@ mod tests {
     use std::ffi::OsStr;
     use std::path::PathBuf;
 
+    use crate::Peer;
     use nx_activate::{Layout, Output, Runner};
     use nx_core::generation::EXTENSION_RELEASE;
     use nx_core::{Lock, Manifest, State};

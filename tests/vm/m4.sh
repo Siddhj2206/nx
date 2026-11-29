@@ -9,7 +9,6 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 as() { local user=$1; shift; runuser -l "$user" -c "$*"; }
 
 id tester2 >/dev/null 2>&1 || useradd -m -G wheel tester2
-setfacl -R -m g:wheel:rwX,d:g:wheel:rwX /var/lib/nx
 
 # Services: install, run, remove.
 # Fedora's syncthing (its units) rather than nixpkgs': its metadata shows no

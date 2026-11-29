@@ -1,9 +1,17 @@
-// An administrator at the machine may change the host tier without a
+// An administrator at the machine may change nx's packages without a
 // password: the active local session of a user in wheel. Everyone else
 // falls through to org.nx.policy (administrator authentication).
 polkit.addRule(function(action, subject) {
-    if (action.id == "org.nx.activate" &&
+    if ((action.id == "org.nx.build" || action.id == "org.nx.activate") &&
         subject.local && subject.active && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});
+
+// The builder (nx-build@.service, user nx) activates what it built, for a
+// caller it has already asked polkit about (org.nx.build).
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.nx.activate" && subject.user == "nx") {
         return polkit.Result.YES;
     }
 });

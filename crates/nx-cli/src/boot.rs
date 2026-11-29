@@ -43,17 +43,12 @@ fn stage(machine: &Machine, state: &nx_core::State, relevel: bool) -> Result<()>
         relevel,
         ..nx_activate::Layout::system(state.clone())
     };
-    let runner = nx_activate::System;
-    // As nxd allows, less a caller: root, the state directory's owner (nx)
-    // and the administrators.
+    // As nxd allows: root and the state directory's owner (nx).
     let owner = std::fs::metadata(state.root())
         .with_context(|| format!("reading {}", state.root().display()))?
         .uid();
-    let wheel = nx_activate::Wheel::new(&runner, &layout.root);
-    nx_activate::stage_at_boot(&layout, &runner, &|uid| {
-        uid == owner || wheel.is_member(uid)
-    })
-    .context("staging the extension for the merge")
+    nx_activate::stage_at_boot(&layout, &nx_activate::System, &|uid| uid == owner)
+        .context("staging the extension for the merge")
 }
 
 fn select(ui: &mut Ui) -> Result<()> {
@@ -64,6 +59,17 @@ fn select(ui: &mut Ui) -> Result<()> {
         return Ok(());
     };
     let state = host::state();
+    // Once, after an upgrade from 1.0: everything under the state directory
+    // becomes nx's, so the builder can write all of it.
+    if state.needs_adopting() {
+        let changed = state
+            .adopt()
+            .with_context(|| format!("giving {} to its owner", state.root().display()))?;
+        ui.done(format!(
+            "{changed} files under {} are nx's now",
+            state.root().display()
+        ));
+    }
     let guard = state.lock().with_context(|| {
         format!(
             "selecting a generation needs write access to {}",

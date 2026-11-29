@@ -7,6 +7,7 @@
 mod add;
 mod apply;
 mod boot;
+mod build;
 mod changes;
 mod compat;
 mod complete;
@@ -239,6 +240,9 @@ enum Command {
     /// write nx's man pages into a directory (for packaging)
     #[command(hide = true)]
     Manpages { dir: std::path::PathBuf },
+    /// run one command for a client (nx-build@.service)
+    #[command(hide = true)]
+    BuildServe,
 }
 
 #[derive(Subcommand)]
@@ -331,14 +335,40 @@ fn main() -> ExitCode {
     let mut ui = Ui::new();
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
-        Err(err) => return parse_error(&mut ui, &err),
+        Err(err) => {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            return ExitCode::from(parse_error(&mut ui, &err, &args));
+        }
     };
     ui.set_verbose(cli.verbose);
     let Some(command) = cli.command else {
         help::main(&mut ui.out);
         return ExitCode::SUCCESS;
     };
-    let result = match command {
+    if let Command::BuildServe = command {
+        return build::serve();
+    }
+    if let Some(code) = build::forward(&mut ui, &command) {
+        return code;
+    }
+    let result = dispatch(&mut ui, command);
+    ExitCode::from(finish(&mut ui, result))
+}
+
+/// The exit code for `result`, its error drawn.
+fn finish(ui: &mut Ui, result: anyhow::Result<()>) -> u8 {
+    match result {
+        Ok(()) => 0,
+        Err(err) => {
+            ui.problem(&ui::Problem::from_error(&err));
+            EXIT_FAILED
+        }
+    }
+}
+
+/// Runs `command`, here: the CLI's own, or the builder's for a client.
+fn dispatch(ui: &mut Ui, command: Command) -> anyhow::Result<()> {
+    match command {
         Command::Add {
             packages,
             dry_run,
@@ -361,7 +391,7 @@ fn main() -> ExitCode {
                 overrides,
                 without,
             };
-            machine().and_then(|m| add::run(&mut ui, &m, &packages, &opts))
+            machine().and_then(|m| add::run(ui, &m, &packages, &opts))
         }
         Command::Upgrade {
             host,
@@ -372,7 +402,7 @@ fn main() -> ExitCode {
         } => {
             let result = machine().and_then(|m| {
                 upgrade::run(
-                    &mut ui,
+                    ui,
                     &m,
                     (host, tool),
                     dry_run,
@@ -394,37 +424,37 @@ fn main() -> ExitCode {
             metadata,
         } => machine().and_then(|m| {
             remove::run(
-                &mut ui,
+                ui,
                 &m,
                 &packages,
                 dry_run,
                 metadata.refresh(nx_rpm::Refresh::IfStale),
             )
         }),
-        Command::Outdated { json } => machine().and_then(|m| outdated::run(&mut ui, &m, json.on)),
+        Command::Outdated { json } => machine().and_then(|m| outdated::run(ui, &m, json.on)),
         Command::Try { package, command } => {
-            machine().and_then(|m| try_run::run(&mut ui, &m, &package, &command))
+            machine().and_then(|m| try_run::run(ui, &m, &package, &command))
         }
-        Command::List { json } => list::run(&mut ui, json.on),
-        Command::Generations { all } => generations::run(&mut ui, &RpmOstree, &host::state(), all),
+        Command::List { json } => list::run(ui, json.on),
+        Command::Generations { all } => generations::run(ui, &RpmOstree, &host::state(), all),
         Command::Rollback {
             generation,
             dry_run,
-        } => machine().and_then(|m| rollback::run(&mut ui, &m, generation, dry_run)),
+        } => machine().and_then(|m| rollback::run(ui, &m, generation, dry_run)),
         Command::Apply {
             file,
             dry_run,
             metadata,
         } => machine().and_then(|m| {
             apply::run(
-                &mut ui,
+                ui,
                 &m,
                 file.as_deref(),
                 dry_run,
                 metadata.refresh(nx_rpm::Refresh::IfStale),
             )
         }),
-        Command::Why { what } => machine().and_then(|m| why::run(&mut ui, &m, &what)),
+        Command::Why { what } => machine().and_then(|m| why::run(ui, &m, &what)),
         Command::Repo { action } => match action {
             RepoAction::Add {
                 source,
@@ -433,65 +463,45 @@ fn main() -> ExitCode {
                 new_key,
                 dry_run,
             } => machine().and_then(|m| {
-                repo::add(
-                    &mut ui,
-                    &m,
-                    &source,
-                    key.as_deref(),
-                    priority,
-                    new_key,
-                    dry_run,
-                )
+                repo::add(ui, &m, &source, key.as_deref(), priority, new_key, dry_run)
             }),
-            RepoAction::List => machine().and_then(|m| repo::list(&mut ui, &m)),
+            RepoAction::List => machine().and_then(|m| repo::list(ui, &m)),
             RepoAction::Remove { name, dry_run } => {
-                machine().and_then(|m| repo::remove(&mut ui, &m, &name, dry_run))
+                machine().and_then(|m| repo::remove(ui, &m, &name, dry_run))
             }
         },
         Command::Which {
             command,
             metadata,
             json,
-        } => metadata.load(&mut ui).and_then(|(u, g)| {
+        } => metadata.load(ui).and_then(|(u, g)| {
             let added = search::Added::from(g.as_ref());
             let pinned = g.and_then(|g| g.lock.tool);
-            let catalog = tool::catalog_to_read(
-                &mut ui,
-                &nx_rpm::Ureq::new(),
-                &nx_nix::System,
-                pinned.as_ref(),
-            );
-            which::run(&mut ui, &u, catalog.as_ref(), &added, &command, json.on)
+            let catalog =
+                tool::catalog_to_read(ui, &nx_rpm::Ureq::new(), &nx_nix::System, pinned.as_ref());
+            which::run(ui, &u, catalog.as_ref(), &added, &command, json.on)
         }),
         Command::Search {
             terms,
             metadata,
             json,
-        } => metadata.load(&mut ui).map(|(u, g)| {
+        } => metadata.load(ui).map(|(u, g)| {
             let added = search::Added::from(g.as_ref());
             let pinned = g.and_then(|g| g.lock.tool);
-            let catalog = tool::catalog_to_read(
-                &mut ui,
-                &nx_rpm::Ureq::new(),
-                &nx_nix::System,
-                pinned.as_ref(),
-            );
-            search::run(&mut ui, &u, catalog.as_ref(), &added, &terms, json.on);
+            let catalog =
+                tool::catalog_to_read(ui, &nx_rpm::Ureq::new(), &nx_nix::System, pinned.as_ref());
+            search::run(ui, &u, catalog.as_ref(), &added, &terms, json.on);
         }),
         Command::Info {
             package,
             metadata,
             json,
-        } => metadata.load(&mut ui).and_then(|(u, g)| {
+        } => metadata.load(ui).and_then(|(u, g)| {
             let pinned = g.as_ref().and_then(|g| g.lock.tool.clone());
-            let catalog = tool::catalog_to_read(
-                &mut ui,
-                &nx_rpm::Ureq::new(),
-                &nx_nix::System,
-                pinned.as_ref(),
-            );
+            let catalog =
+                tool::catalog_to_read(ui, &nx_rpm::Ureq::new(), &nx_nix::System, pinned.as_ref());
             info::run(
-                &mut ui,
+                ui,
                 &info::Sources {
                     universe: &u,
                     catalog: catalog.as_ref(),
@@ -511,7 +521,7 @@ fn main() -> ExitCode {
             };
             machine().and_then(|m| {
                 sync::run(
-                    &mut ui,
+                    ui,
                     &m,
                     &nx_nix::System,
                     metadata.refresh(nx_rpm::Refresh::IfMissing),
@@ -520,19 +530,18 @@ fn main() -> ExitCode {
             })
         }
         Command::Gc { dry_run } => {
-            machine().and_then(|m| gc::run(&mut ui, &m, &nx_nix::System, dry_run))
+            machine().and_then(|m| gc::run(ui, &m, &nx_nix::System, dry_run))
         }
-        Command::Select => boot::run(&mut ui),
-        Command::Notify => notify::seen_file().and_then(|seen| {
-            notify::run(&mut ui, &host::state(), &RpmOstree, &notify::Busctl, &seen)
-        }),
+        Command::Select => boot::run(ui),
+        Command::Notify => notify::seen_file()
+            .and_then(|seen| notify::run(ui, &host::state(), &RpmOstree, &notify::Busctl, &seen)),
         Command::Doctor => {
             let machine = machine().ok();
             let deployments = nx_core::DeploymentSource::deployments(&RpmOstree).ok();
             let env = |k: &str| std::env::var(k).ok();
             let state = host::state();
             doctor::run(
-                &mut ui,
+                ui,
                 &doctor::Inputs {
                     state: &state,
                     root: Path::new("/"),
@@ -545,52 +554,46 @@ fn main() -> ExitCode {
         }
         Command::Manpages { dir } => complete::manpages(&dir),
         Command::Status { json } => status::run(
-            &mut ui,
+            ui,
             &RpmOstree,
             &host::state(),
             Path::new("/"),
             Path::new("/sysroot"),
             json.on,
         ),
-    };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            ui.problem(&ui::Problem::from_error(&err));
-            ExitCode::from(EXIT_FAILED)
-        }
+        Command::BuildServe => Ok(()),
     }
 }
 
 /// Help and version are clap "errors" too; everything else is misuse,
 /// reworded into one nx error line with clap's suggestion kept.
-fn parse_error(ui: &mut Ui, err: &clap::Error) -> ExitCode {
+fn parse_error(ui: &mut Ui, err: &clap::Error, args: &[String]) -> u8 {
     match err.kind() {
         ErrorKind::DisplayHelp | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
-            match help::subcommand_from_args(std::env::args().skip(1)) {
+            match help::subcommand_from_args(args.iter().cloned()) {
                 Some(name) => help::command(&mut ui.out, &name),
                 None => help::main(&mut ui.out),
             }
             // Asked for help: success. Help because something was missing
             // (`nx repo`): misuse, as clap itself would say.
             if err.kind() == ErrorKind::DisplayHelp {
-                ExitCode::SUCCESS
+                0
             } else {
-                ExitCode::from(EXIT_MISUSE)
+                EXIT_MISUSE
             }
         }
         ErrorKind::DisplayVersion => {
             ui.out
                 .raw(format_args!("nx {}\n", env!("CARGO_PKG_VERSION")));
-            ExitCode::SUCCESS
+            0
         }
         ErrorKind::MissingRequiredArgument if let Some(message) = help::missing(err) => {
             ui.error(message);
-            ExitCode::from(EXIT_MISUSE)
+            EXIT_MISUSE
         }
         _ => {
             ui.problem(&help::reword(&err.render().to_string()));
-            ExitCode::from(EXIT_MISUSE)
+            EXIT_MISUSE
         }
     }
 }

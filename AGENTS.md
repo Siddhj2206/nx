@@ -79,6 +79,11 @@ Each crate's `Cargo.toml` description says what it holds. The seams to know:
 - `crates/nx-cli/src/host.rs`: `Machine`, the system as one value (root,
   os-release, deployments, arch): commands read `/`, tests a fixture.
   `route.rs` is the pure tier decision; `tool.rs` drives the tool tier.
+- `crates/nx-cli/src/build.rs`: the builder. Commands that change state
+  (`build::changes_state`) go over `/run/nx-build.sock` to
+  `nx-build@.service`, which runs `main::dispatch` as `nx` with a
+  `Ui::remote` that streams back. A new state-changing command belongs in
+  `changes_state`.
 - `crates/nx-activate` is what nxd runs as root, behind `Layout` and
   `Runner` so tests use a temp tree and a fake `systemd-sysext`.
 - `sys.rs` in `nx-solv` and `nx-librpm` is bindgen output from their

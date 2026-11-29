@@ -25,34 +25,6 @@ pub struct Validated {
     pub activation: nx_core::Activation,
 }
 
-/// The uids of the members of group `wheel` under `root`: those it lists
-/// and those whose primary group it is. They may all change nx's state, so
-/// files any of them wrote are acceptable (design, *Privilege model*).
-/// Accounts that exist only in NSS (SSSD, LDAP) aren't seen.
-pub fn wheel_uids(root: &Path) -> Vec<u32> {
-    let read =
-        |name: &str| std::fs::read_to_string(root.join("etc").join(name)).unwrap_or_default();
-    let group = read("group");
-    let Some((gid, members)) = group.lines().find_map(|l| {
-        let mut f = l.split(':');
-        (f.next()? == "wheel").then_some(())?;
-        f.next()?;
-        Some((f.next()?.to_owned(), f.next().unwrap_or("").to_owned()))
-    }) else {
-        return Vec::new();
-    };
-    read("passwd")
-        .lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split(':').collect();
-            let (name, uid, primary) = (*f.first()?, f.get(2)?, *f.get(3)?);
-            (primary == gid || members.split(',').any(|m| m == name))
-                .then(|| uid.parse().ok())
-                .flatten()
-        })
-        .collect()
-}
-
 /// The checks on generation `number` that come before the copy: its
 /// directory, and its extension tree's, belong to root or a uid `allowed`
 /// accepts and are writable by no one else. Returns it, read.
@@ -67,7 +39,7 @@ pub fn checked(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> R
             .map_err(|e| refuse(format!("can't read {}: {e}", dir.display())))?;
         if !m.is_dir() || !owned(m.uid()) || m.mode() & 0o002 != 0 {
             return Err(refuse(format!(
-                "{} must be a directory of root, nx or you, not writable by others",
+                "{} must be a directory of root or nx, not writable by others",
                 dir.display()
             )));
         }
@@ -79,8 +51,7 @@ pub fn checked(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> R
         .map_err(|e| refuse(format!("no extension tree: {e}")))?;
     if !m.is_dir() || !owned(m.uid()) || m.mode() & 0o002 != 0 {
         return Err(refuse(
-            "its extension tree must be a directory of root, nx or you, not writable by others"
-                .into(),
+            "its extension tree must be a directory of root or nx, not writable by others".into(),
         ));
     }
     Ok(generation)
@@ -88,7 +59,7 @@ pub fn checked(layout: &Layout, number: u32, allowed: &dyn Fn(u32) -> bool) -> R
 
 /// Checks generation `number` of `layout`'s state and copies its extension
 /// tree to root's own under [`Layout::merged`]. Files may be owned by root
-/// or by a uid `allowed` accepts (nx's user, the caller, wheel); nothing
+/// or by a uid `allowed` accepts (the state directory's owner, nx); nothing
 /// may be writable by others, setuid, setgid, carry file capabilities or
 /// be a device, socket or FIFO. The copy is root's, writable by no one
 /// else; the image and release checks run on it, so what was checked is
@@ -241,7 +212,7 @@ fn check_owner(
         Ok(())
     } else {
         Err(format!(
-            "{} is owned by uid {}, not root, nx or you",
+            "{} is owned by uid {}, not root or nx",
             path.display(),
             m.uid()
         ))

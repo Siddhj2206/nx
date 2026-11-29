@@ -1,0 +1,14 @@
+[Unit]
+Description=nx builder socket
+Documentation=https://github.com/Siddhj2206/nx
+
+[Socket]
+ListenStream=/run/nx-build.sock
+# One builder per connection (nx-build@.service, the connection on stdin).
+# Anyone may connect; polkit (org.nx.build) decides who may change nx's
+# packages.
+Accept=yes
+SocketMode=0666
+
+[Install]
+WantedBy=sockets.target

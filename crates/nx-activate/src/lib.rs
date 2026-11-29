@@ -17,7 +17,6 @@ pub mod nixconf;
 mod units;
 mod validate;
 mod varlink;
-mod wheel;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -26,8 +25,7 @@ use std::process::Command;
 use nx_core::State;
 
 pub use units::Services;
-pub use validate::{Validated, validate, wheel_uids};
-pub use wheel::Wheel;
+pub use validate::{Validated, validate};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

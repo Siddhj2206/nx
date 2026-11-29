@@ -1,8 +1,12 @@
 //! The protocol between the unprivileged `nx` and the root `nxd`: one JSON
-//! request per connection, one JSON response, each a single line.
+//! request per connection, one JSON response, each a single line. [`build`]
+//! is the one between `nx` and its builder; [`auth`], who may use either.
 //!
 //! nxd never takes a path from the client. A request names a generation by
 //! number, and nxd looks it up in its own state directory.
+
+pub mod auth;
+pub mod build;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;

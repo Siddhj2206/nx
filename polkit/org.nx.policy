@@ -13,4 +13,15 @@
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
   </action>
+  <action id="org.nx.build">
+    <description>Change nx's packages</description>
+    <message>Authentication is required to change the packages nx installs</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <!-- The builder runs as nx and asks polkit about its callers. -->
+    <annotate key="org.freedesktop.policykit.owner">unix-user:nx</annotate>
+  </action>
 </policyconfig>

@@ -10,7 +10,10 @@ After=network-online.target nx-sync.service
 Type=oneshot
 # --timer records a failure for nx-notify (a user unit) to show.
 ExecStart=/usr/bin/nx upgrade --tool --timer
-UMask=0002
+# As nx (1.1): everything under /var/lib/nx is nx's (design, *The builder*).
+User=nx
+Group=nx
+Environment=HOME=/var/lib/nx
 Nice=19
 IOSchedulingClass=idle
 CPUWeight=20

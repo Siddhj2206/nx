@@ -67,8 +67,8 @@ gc)
 	if as tester "nx list" | grep -q '^ *neovim '; then
 		as tester "nx remove neovim"
 	fi
-	# A wheel user's gc: generations nx-sync.service built as root can't be
-	# removed by tester, so gc sets them aside for root's next gc.
+	# tester's gc runs in the builder, as nx, which owns every generation:
+	# nothing is set aside for root.
 	as tester "nx gc" 2>&1 | tee /tmp/m6-gc.txt
 	for g in /var/lib/nx/generations/[0-9]*; do
 		[[ -e $g/lock.toml ]] || fail "$g is left without its lockfile"
@@ -80,10 +80,9 @@ gc)
 	else
 		echo "$nvim is gone"
 	fi
-	nx gc >/dev/null
 	if compgen -G '/var/lib/nx/generations/.trash-*' >/dev/null ||
 		compgen -G '/var/lib/nx/store/.trash-*' >/dev/null; then
-		fail "root's nx gc left what tester's set aside"
+		fail "tester's nx gc set something aside"
 	fi
 	bare rg --version >/dev/null || fail "gc broke ripgrep"
 	grep -q 'freed\|nix store gc' /tmp/m6-gc.txt || fail "nx gc did not run nix store gc"

@@ -55,10 +55,13 @@ hard way.
 
 ## Store, generations and the state lock
 
-- Changing state needs write access to `/var/lib/nx`: the `nx` user owns it
-  and wheel has an ACL (`systemd/nx.tmpfiles`); in the VM `tester` is in
-  wheel. `NX_STATE_DIR` points nx elsewhere, and then nothing is activated
-  (nxd serves only `/var/lib/nx`): `current` moves, nothing merges.
+- Only `nx` writes `/var/lib/nx`: the builder and the timers run as it,
+  and `nx select` gives a 1.0 state directory to it at boot
+  (`State::adopt`). A file there that isn't `nx`'s (root's files aside,
+  `current`) is a bug, and nxd refuses a generation that has one.
+  `NX_STATE_DIR` points nx elsewhere and runs the command in the CLI, and
+  then nothing is activated (nxd serves only `/var/lib/nx`): `current`
+  moves, nothing merges.
 - A manifest change goes through `Session::open`'s `change` closure, which
   runs under the state lock. Reading the manifest before taking the lock
   loses a concurrent command's change.
@@ -91,14 +94,20 @@ hard way.
   `activation.toml`, which nxd diffs against the merged one.
 - A scriptlet allowance (`[[scriptlets]]`) is dropped by `nx remove` when its
   package leaves.
-- Generations `nx-sync.service` builds as root have extension directories
-  without wheel's ACL (package modes cut the ACL mask), so a wheel user
-  can't delete them: `state::discard` renames them to `.trash-*` beside
-  themselves (renaming needs write access to the parent only), and the next
-  gc as root (`nx sync`'s) purges them, with the `.part` staging
-  directories an interrupted build left. Every listing skips dot names.
+- Staging directories (`.N.part`, `.<sha256>.part`) start with a dot, so
+  every listing skips dot names; gc purges what an interrupted build left,
+  and the `.trash-*` names nx 1.0 set aside.
 
 ## nxd and activation
+
+- A state-changing command runs in `nx-build@.service`, not in the
+  caller's process: it can't read the caller's home or environment
+  (`NX_*` variables, `~/…` paths), and its stdout and stderr are the
+  journal. Print through `Ui` only, and have the client read any file a
+  command names (`build::forward`, as `nx apply` does). In the VM the
+  testers log in over ssh, which polkit doesn't count as an active local
+  session: `dev/vm-test.rules` allows them `org.nx.build` and
+  `org.nx.activate`.
 
 - nxd merges through Varlink (`io.systemd.sysext.Refresh` on
   `/run/systemd/io.systemd.sysext`), never the `systemd-sysext refresh`
@@ -108,9 +117,9 @@ hard way.
   nxd's namespace, so the status check after the refresh sees the real one.
   `List` names the images found, not what is merged: the check stays
   `status --json`. A systemd without the socket fails the activation.
-- nxd accepts files owned by root, `nx`, the caller and wheel members, and
-  checks again that the extension doesn't hide the booted image's files.
-- nxd runs as root in a directory wheel can write: it writes `current`
+- nxd accepts files owned by root and `nx` only, and checks again that the
+  extension doesn't hide the booted image's files.
+- nxd runs as root in a directory `nx` can write: it writes `current`
   beside its name (`create_new` or a fresh symlink, never
   a plain `write` that follows a planted link), flushes, then renames.
 - The extension link names root's copy, `/var/lib/nx-merged/<N>.<pid>`,

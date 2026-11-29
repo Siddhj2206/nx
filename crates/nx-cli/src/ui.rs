@@ -129,6 +129,30 @@ impl Drop for Live {
     }
 }
 
+/// One of the client's streams, in the builder: each write is an event.
+/// A client that went away is not an error: the command runs on.
+struct Remote {
+    conn: Rc<RefCell<dyn Write>>,
+    err: bool,
+}
+
+impl Write for Remote {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let text = String::from_utf8_lossy(buf).into_owned();
+        let event = if self.err {
+            nx_proto::build::Event::Err(text)
+        } else {
+            nx_proto::build::Event::Out(text)
+        };
+        let _ = nx_proto::build::send(&mut *self.conn.borrow_mut(), &event);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// stdout or stderr, with its own colour decision.
 pub struct Stream {
     w: Box<dyn Write>,
@@ -241,6 +265,48 @@ impl Ui {
         Self {
             out: Stream::terminal(io::stdout(), Rc::clone(&live)),
             err: Stream::terminal(stderr, live),
+        }
+    }
+
+    /// How this process's terminal draws, for the builder to draw the same
+    /// way ([`Ui::remote`]).
+    pub fn term(&self) -> nx_proto::build::Term {
+        nx_proto::build::Term {
+            color_out: self.out.style.on,
+            color_err: self.err.style.on,
+            live: self.err.live.on.get(),
+            width: self.err.live.width,
+        }
+    }
+
+    /// The builder's: what it prints goes to the client as events, drawn
+    /// as the client's terminal (`term`) would.
+    pub fn remote(conn: Rc<RefCell<dyn Write>>, term: nx_proto::build::Term) -> Self {
+        let live = Rc::new(Live {
+            on: Cell::new(term.live),
+            shown: Cell::new(false),
+            w: RefCell::new(Box::new(Remote {
+                conn: Rc::clone(&conn),
+                err: true,
+            })),
+            width: term.width,
+        });
+        Self {
+            out: Stream {
+                w: Box::new(Remote {
+                    conn: Rc::clone(&conn),
+                    err: false,
+                }),
+                style: Style { on: term.color_out },
+                verbose: false,
+                live: Rc::clone(&live),
+            },
+            err: Stream {
+                w: Box::new(Remote { conn, err: true }),
+                style: Style { on: term.color_err },
+                verbose: false,
+                live,
+            },
         }
     }
 

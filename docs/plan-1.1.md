@@ -87,7 +87,7 @@ for each unit and fails if a score gets worse.
 Closes audit 6's remainder and audit 7. Everything that changes state is
 built by one service running as `nx`; root sees only a generation number.
 
-**2.1 `nx-build@.service`.** Socket-activated (`nx-build.socket`,
+**~~2.1 `nx-build@.service`.~~** *Done (`nx_proto::build`, `nx-cli/src/build.rs`; polkit action `org.nx.build`, owned by `nx`; VM: `nx add` from tester runs in `nx-build@`, tester3 is refused). The timers move to `User=nx` with 2.3.* Socket-activated (`nx-build.socket`,
 `Accept=yes`), `User=nx`, Phase 1's sandbox with
 `ReadWritePaths=/var/lib/nx`, network allowed. polkit authorizes the caller
 (the rule nxd uses). The CLI sends the command (add, remove, upgrade,
@@ -109,7 +109,7 @@ and tmpfiles write `/etc` and `/var`). `List` replaces parsing
 in `nx-proto`, no new crate. Drops the pitfall "the nxd unit must not use
 `ProtectSystem=`".
 
-**2.3 nxd accepts files owned by root or `nx` only.** Root's copy stays,
+**~~2.3 nxd accepts files owned by root or `nx` only.~~** *Done (ADR-0013; `State::adopt` at boot in `nx select`; the timers run as `nx`).* Root's copy stays,
 with simpler checks.
 
 **2.4 Re-merge only when the host tier changed.** *nxd's half done (`same_extension_merged`; VM: `nx add cowsay` leaves the merge alone). `nx sync`'s carry-over deferred: it needs a second build path for exposure and triggers, to save one resolve.* Today every activation
@@ -121,7 +121,7 @@ merged one's, nxd only moves `current`. Likewise `nx sync` carries the
 previous host tier over for the other images on a tool-only change instead
 of resolving again. Reverses audit 20.
 
-**What 2.x deletes**
+**What 2.x deletes** *(done, but for two: staging directories still start with a dot, so listings still skip dot names, and gc still purges 1.0's `.trash-*`; reads keep `~/.cache/nx`, since a read may refresh metadata and only `nx` writes the shared cache)*
 
 - `.trash-*` rename and purge (`state::discard`, `State::purge_trash`) and
   "every listing skips dot names".
@@ -183,7 +183,7 @@ nxd removes `/etc/nix/nx.conf` and its `!include` (that cleanup goes in
 the `[overrides] names` reading, `keys/<repo id>.asc` pins, the doctor
 check for `~/.nix-profile`. The laptop has migrated.
 
-**4.5 Docs.** Remove from `design.md` what no longer exists; the *Who may
+**~~4.5 Docs.~~** *Done with 2.3.* Remove from `design.md` what no longer exists; the *Who may
 do what* table becomes two rows.
 
 ## Phase 5: the rest of the audit
@@ -340,12 +340,11 @@ among them.
 
 ## Docs
 
-- Rewrite `docs/product.md` for 1.0/1.1: it still describes nx 0.x; keep
-  its *Output* section.
-- ADRs: the `nx`-user builder (2.x), dropping the prefix backend and
-  unfree/caches (4.1, 4.3), COPR distribution (6.1).
-- `AGENTS.md`: drop the pitfalls each phase removes; add the builder to
-  *Layout*.
+- ~~Rewrite `docs/product.md` for 1.0/1.1~~ *Done: it described 1.0 already; now 1.1's commands, the builder and what went.*
+- ~~ADRs: the `nx`-user builder (2.x), dropping the prefix backend and
+  unfree/caches (4.1, 4.3), COPR distribution (6.1).~~ *Done: ADR-0013, 0011, 0010, 0012.*
+- ~~`AGENTS.md`: drop the pitfalls each phase removes; add the builder to
+  *Layout*.~~ *Done (the pitfalls live in `docs/pitfalls.md`).*
 
 ## Won't do
 

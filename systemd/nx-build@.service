@@ -1,0 +1,34 @@
+[Unit]
+Description=nx builder (connection %i)
+Documentation=https://github.com/Siddhj2206/nx
+
+[Service]
+# Every command that changes nx's state runs here, as nx, so everything
+# under /var/lib/nx is nx's (1.1, design *The builder*). It asks polkit
+# about the caller, runs their command and streams what it prints back.
+ExecStart=/usr/bin/nx build-serve
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+User=nx
+Group=nx
+Environment=HOME=/var/lib/nx
+# Phase 1's sandbox: activation is nxd's, Nix builds in its daemon.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nx
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+NoNewPrivileges=yes
+CapabilityBoundingSet=

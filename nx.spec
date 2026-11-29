@@ -47,15 +47,15 @@ cargo build --release --locked
 dev/install-tree target/release %{buildroot}
 
 %post
-%systemd_post nxd.socket nx-select.service nx-sync.service nx-refresh.timer nx-upgrade.timer
+%systemd_post nxd.socket nx-build.socket nx-select.service nx-sync.service nx-refresh.timer nx-upgrade.timer
 %systemd_user_post nx-notify.path nx-notify.service
 
 %preun
-%systemd_preun nxd.socket nx-select.service nx-sync.service nx-refresh.timer nx-upgrade.timer
+%systemd_preun nxd.socket nx-build.socket nx-select.service nx-sync.service nx-refresh.timer nx-upgrade.timer
 %systemd_user_preun nx-notify.path nx-notify.service
 
 %postun
-%systemd_postun nxd.socket nx-select.service nx-sync.service nx-refresh.timer nx-upgrade.timer
+%systemd_postun nxd.socket nx-build.socket nx-select.service nx-sync.service nx-refresh.timer nx-upgrade.timer
 
 %files
 %license LICENSE
@@ -65,6 +65,8 @@ dev/install-tree target/release %{buildroot}
 %{_libexecdir}/nx/nx-shim
 %{_unitdir}/nxd.socket
 %{_unitdir}/nxd@.service
+%{_unitdir}/nx-build.socket
+%{_unitdir}/nx-build@.service
 %{_unitdir}/nx-select.service
 %{_unitdir}/nx-sync.service
 %{_unitdir}/nx-refresh.service

@@ -476,9 +476,7 @@ fn validation_refuses_what_root_must_not_merge() -> Result<()> {
     // Someone else's generation (root's is always fine, so a root test run
     // can't show this). Its directories are checked before its files.
     if uid() != 0 {
-        assert!(
-            refused(&l, &|u| u == uid() + 1).contains("must be a directory of root, nx or you")
-        );
+        assert!(refused(&l, &|u| u == uid() + 1).contains("must be a directory of root or nx"));
     }
     // setuid, world-writable.
     std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o4755)).map_err(io)?;
@@ -611,32 +609,6 @@ fn finds_the_policys_file_contexts() -> Result<()> {
     assert_eq!(file_contexts(&tmp.0), None, "targeted is the default");
     std::fs::write(tmp.0.join("etc/selinux/config"), "SELINUXTYPE=mls\n").map_err(io)?;
     assert!(file_contexts(&tmp.0).is_some());
-    Ok(())
-}
-
-#[test]
-fn wheel_members_are_listed_and_primary() -> Result<()> {
-    let tmp = Tmp::new("wheel");
-    let io = |e| Error::Io {
-        path: tmp.0.clone(),
-        source: e,
-    };
-    std::fs::create_dir_all(tmp.0.join("etc")).map_err(io)?;
-    std::fs::write(
-        tmp.0.join("etc/group"),
-        "root:x:0:\nwheel:x:10:alice,bob\nusers:x:100:\n",
-    )
-    .map_err(io)?;
-    std::fs::write(
-        tmp.0.join("etc/passwd"),
-        "root:x:0:0::/root:/bin/sh\nalice:x:1000:1000::/h:/bin/sh\nbob:x:1001:100::/h:/bin/sh\n\
-         carol:x:1002:100::/h:/bin/sh\ndave:x:1003:10::/h:/bin/sh\n",
-    )
-    .map_err(io)?;
-    let mut uids = wheel_uids(&tmp.0);
-    uids.sort_unstable();
-    assert_eq!(uids, [1000, 1001, 1003]);
-    assert!(wheel_uids(&tmp.0.join("nowhere")).is_empty());
     Ok(())
 }
 
@@ -884,28 +856,6 @@ fn only_units_the_extension_ships_are_acted_on() -> Result<()> {
         got.services.warnings
     );
     Ok(())
-}
-
-#[test]
-fn wheel_members_that_only_nss_knows_are_found() {
-    let tmp = Tmp::new("nss");
-    let run = Scripted::new(|line| match line {
-        "getent group wheel" => Some(said("wheel:x:10:\n")),
-        "id -G 5001" => Some(said("5001 10 100\n")),
-        "id -G 5002" => Some(said("5002 100\n")),
-        _ => Some(Output {
-            success: false,
-            ..Output::default()
-        }),
-    });
-    let wheel = Wheel::new(&run, &tmp.0);
-    assert!(wheel.is_member(5001));
-    assert!(!wheel.is_member(5002));
-    assert!(!wheel.is_member(5003));
-    // Each uid is asked about once.
-    assert!(wheel.is_member(5001));
-    let asked = run.calls().iter().filter(|c| *c == "id -G 5001").count();
-    assert_eq!(asked, 1);
 }
 
 #[test]

@@ -48,10 +48,6 @@ impl State {
             create_dir(&dir)?;
         }
         let path = self.root.join("lock");
-        // The first user to change anything creates the file; another
-        // administrator may not be able to open it for writing, and flock
-        // doesn't need that. Someone who can't write the directory either
-        // isn't one, and gets the error.
         let file = match File::options()
             .create(true)
             .truncate(false)
@@ -59,15 +55,6 @@ impl State {
             .open(&path)
         {
             Ok(f) => f,
-            Err(e)
-                if e.kind() == std::io::ErrorKind::PermissionDenied
-                    && rustix::fs::access(&self.root, rustix::fs::Access::WRITE_OK).is_ok() =>
-            {
-                File::open(&path).map_err(|source| Error::Write {
-                    path: path.clone(),
-                    source,
-                })?
-            }
             Err(source) => {
                 return Err(Error::Write {
                     path: path.clone(),
@@ -80,15 +67,15 @@ impl State {
         Ok(Lock { _file: file })
     }
 
-    /// The cache every administrator shares (repo metadata, `.solv` files,
+    /// The cache the builder keeps (repo metadata, `.solv` files,
     /// downloads), `<state>/cache`, when this user may write it or can make
     /// it. Anyone else, and any machine without a writable state
     /// directory, has no shared cache and keeps their own.
     ///
     /// Anything in it is checked again before it is trusted: metadata
     /// against the checksums its repo's `repomd.xml` names, packages against
-    /// their signatures. An administrator who poisons it can fail another's
-    /// command, nothing more.
+    /// their signatures. Only `nx` (the builder) writes it; anyone else who
+    /// reads without the builder (search, info, dry runs) keeps their own.
     pub fn shared_cache(&self) -> Option<PathBuf> {
         use rustix::fs::{Access, access};
         let dir = self.root.join("cache");
@@ -97,8 +84,6 @@ impl State {
                 .is_ok()
                 .then_some(dir);
         }
-        // Created under the state directory's default ACL, so the other
-        // administrators can write it too.
         (access(&self.root, Access::WRITE_OK).is_ok() && std::fs::create_dir(&dir).is_ok())
             .then_some(dir)
     }
@@ -234,7 +219,7 @@ impl Store {
         if !valid {
             return Err(Error::Invalid(format!("not a SHA-256: {sha256:?}")));
         }
-        discard(&self.path(sha256))
+        remove_tree(&self.path(sha256))
     }
 
     /// What the package's signed header said about its scriptlets and
@@ -404,6 +389,112 @@ pub(crate) fn create_dir(dir: &Path) -> Result<()> {
     })
 }
 
+/// The extended attributes that hold a POSIX ACL.
+const ACLS: [&str; 2] = ["system.posix_acl_access", "system.posix_acl_default"];
+
+fn has_acl(path: &Path) -> bool {
+    // An empty buffer asks only for the size; a missing ACL is ENODATA.
+    let mut buf = [0u8; 0];
+    ACLS.iter()
+        .any(|name| rustix::fs::lgetxattr(path, *name, &mut buf).is_ok())
+}
+
+impl State {
+    /// Whether the state directory still has nx 1.0's shared ownership:
+    /// setgid or an ACL on it, or something in its top two levels that
+    /// belongs to neither its owner nor root (a generation or a package an
+    /// administrator built), or a directory of root's (one root's `nx sync`
+    /// built), which the builder couldn't write. Root's files are fine: nxd
+    /// and `nx select` replace `current` as root (design, *The builder*).
+    pub fn needs_adopting(&self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = std::fs::symlink_metadata(&self.root) else {
+            return false;
+        };
+        if meta.mode() & 0o2000 != 0 || has_acl(&self.root) {
+            return true;
+        }
+        let owner = meta.uid();
+        let foreign = |p: &Path| {
+            std::fs::symlink_metadata(p)
+                .is_ok_and(|m| m.uid() != owner && (m.uid() != 0 || m.is_dir()))
+        };
+        let children = |dir: &Path| -> Vec<PathBuf> {
+            std::fs::read_dir(dir)
+                .map(|e| e.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default()
+        };
+        children(&self.root).iter().any(|child| {
+            foreign(child)
+                || (std::fs::symlink_metadata(child).is_ok_and(|m| m.is_dir())
+                    && children(child).iter().any(|p| foreign(p)))
+        })
+    }
+
+    /// Gives everything under the state directory to its owner (`nx`) and
+    /// group, and drops what 1.0's sharing added: ACLs, setgid directories,
+    /// group write. Run as root, once, at boot (`nx select`). Symlinks are
+    /// changed themselves, never followed. Returns how many entries changed.
+    pub fn adopt(&self) -> Result<usize> {
+        use std::os::unix::fs::MetadataExt;
+        let meta = std::fs::symlink_metadata(&self.root).map_err(|source| Error::Read {
+            path: self.root.clone(),
+            source,
+        })?;
+        let owner = (meta.uid(), meta.gid());
+        let mut changed = 0;
+        adopt_tree(&self.root, owner, &mut changed)?;
+        Ok(changed)
+    }
+}
+
+fn adopt_tree(path: &Path, (uid, gid): (u32, u32), changed: &mut usize) -> Result<()> {
+    use rustix::fs::{AtFlags, CWD, Gid, Mode, Uid, chmod, chownat};
+    use std::os::unix::fs::MetadataExt;
+    let write = |source: std::io::Error| Error::Write {
+        path: path.to_owned(),
+        source,
+    };
+    let meta = std::fs::symlink_metadata(path).map_err(write)?;
+    let mut touched = false;
+    if meta.uid() != uid || meta.gid() != gid {
+        chownat(
+            CWD,
+            path,
+            Some(Uid::from_raw(uid)),
+            Some(Gid::from_raw(gid)),
+            AtFlags::SYMLINK_NOFOLLOW,
+        )
+        .map_err(|e| write(e.into()))?;
+        touched = true;
+    }
+    // Removing an ACL a file doesn't have succeeds on some filesystems
+    // (tmpfs): ask first, so only real changes count.
+    if !meta.file_type().is_symlink() {
+        for name in ACLS.into_iter().filter(|_| has_acl(path)) {
+            match rustix::fs::lremovexattr(path, name) {
+                Ok(()) => touched = true,
+                Err(rustix::io::Errno::NODATA | rustix::io::Errno::OPNOTSUPP) => {}
+                Err(e) => return Err(write(e.into())),
+            }
+        }
+        // Read again: removing the access ACL leaves its mask as the group bits.
+        let mode = std::fs::symlink_metadata(path).map_err(write)?.mode() & 0o7777;
+        if mode & 0o2020 != 0 {
+            chmod(path, Mode::from_raw_mode(mode & !0o2020)).map_err(|e| write(e.into()))?;
+            touched = true;
+        }
+    }
+    *changed += usize::from(touched);
+    if meta.is_dir() {
+        let entries = std::fs::read_dir(path).map_err(write)?;
+        for e in entries.flatten() {
+            adopt_tree(&e.path(), (uid, gid), changed)?;
+        }
+    }
+    Ok(())
+}
+
 /// Removes a tree nx left half-built, read-only directories included.
 pub fn remove_tree(dir: &Path) -> Result<()> {
     if std::fs::symlink_metadata(dir).is_err() {
@@ -416,35 +507,9 @@ pub fn remove_tree(dir: &Path) -> Result<()> {
     })
 }
 
-/// Removes `dir`, or, when this user can't (a tree root built: `nx sync`
-/// runs as root, and a package's directory modes leave wheel's ACL mask
-/// without write), renames it to a `.trash-` name beside it, which every
-/// listing skips, for [`State::purge_leftovers`] as root to finish. Renaming
-/// within the same directory needs write access only to the parent.
-pub(crate) fn discard(dir: &Path) -> Result<()> {
-    match remove_tree(dir) {
-        Err(Error::Write { source, .. })
-            if source.kind() == std::io::ErrorKind::PermissionDenied =>
-        {
-            let name = dir
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            // A name nothing has: a rename onto an empty directory would
-            // replace it, onto a full one fail.
-            let trash = (0u32..)
-                .map(|i| dir.with_file_name(format!(".trash-{name}-{}-{i}", std::process::id())))
-                .find(|p| std::fs::symlink_metadata(p).is_err())
-                .unwrap_or_else(|| dir.with_file_name(format!(".trash-{name}")));
-            rename(dir, &trash)
-        }
-        other => other,
-    }
-}
-
 impl State {
-    /// Removes what [`discard`] couldn't and what an interrupted build left,
-    /// as far as this user can: the `.trash-` entries and the `.N.part` and
+    /// Removes what an interrupted build left, and the `.trash-` entries nx
+    /// 1.0 renamed what it couldn't remove to: the `.N.part` and
     /// `.<sha256>.part` staging directories among the generations and in the
     /// store. Holding the state lock means no build is running, so no
     /// `.part` is in use. Returns how many are left.
@@ -493,6 +558,54 @@ fn make_writable(dir: &Path) {
         for e in entries.flatten() {
             make_writable(&e.path());
         }
+    }
+}
+
+#[cfg(test)]
+mod adopt_tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn adopting_drops_setgid_and_group_write() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("nx-adopt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let gen_dir = dir.join("generations/1");
+        std::fs::create_dir_all(&gen_dir).map_err(|source| Error::Write {
+            path: gen_dir.clone(),
+            source,
+        })?;
+        let io = |source| Error::Write {
+            path: dir.clone(),
+            source,
+        };
+        std::fs::write(gen_dir.join("lock.toml"), "").map_err(io)?;
+        std::os::unix::fs::symlink("1", dir.join("generations/current")).map_err(io)?;
+        let gens = dir.join("generations");
+        for (p, mode) in [(&dir, 0o2775), (&gens, 0o755), (&gen_dir, 0o2775)] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).map_err(io)?;
+        }
+        std::fs::set_permissions(
+            gen_dir.join("lock.toml"),
+            std::fs::Permissions::from_mode(0o664),
+        )
+        .map_err(io)?;
+        let state = State::new(&dir);
+        assert!(state.needs_adopting());
+        assert_eq!(state.adopt()?, 3);
+        assert!(!state.needs_adopting());
+        let mode = |p: &Path| {
+            std::fs::metadata(p)
+                .map(|m| m.permissions().mode() & 0o7777)
+                .ok()
+        };
+        assert_eq!(mode(&dir), Some(0o755));
+        assert_eq!(mode(&gen_dir), Some(0o755));
+        assert_eq!(mode(&gen_dir.join("lock.toml")), Some(0o644));
+        assert_eq!(state.adopt()?, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
 

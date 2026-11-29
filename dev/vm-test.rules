@@ -3,7 +3,7 @@
 // 50-nx.rules can't allow them. This rule stands in for sitting at the
 // machine. tester3 is deliberately left out (and is not in wheel).
 polkit.addRule(function(action, subject) {
-    if (action.id == "org.nx.activate" &&
+    if ((action.id == "org.nx.activate" || action.id == "org.nx.build") &&
         (subject.user == "tester" || subject.user == "tester2")) {
         return polkit.Result.YES;
     }

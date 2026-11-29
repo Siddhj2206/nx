@@ -560,6 +560,7 @@ dependencies = [
 name = "nx-proto"
 version = "1.0.1"
 dependencies = [
+ "rustix",
  "serde",
  "serde_json",
  "thiserror",
@@ -605,7 +606,6 @@ dependencies = [
  "nx-activate",
  "nx-core",
  "nx-proto",
- "rustix",
  "thiserror",
 ]
 
