@@ -9,7 +9,7 @@
 # obsoletes `nx < 3.5.0-19`, so dnf would replace a package of that name.
 # Only the package is renamed: no Fedora package ships nx's files.
 Name:           nx-bootc
-Version:        1.1.0
+Version:        1.1.1
 Release:        1%{?dist}
 Summary:        Package manager for Fedora bootc systems
 

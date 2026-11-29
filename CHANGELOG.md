@@ -3,6 +3,12 @@
 What changed in each release of nx. Written by `dev/release` from the
 commit history (git-cliff, `cliff.toml`); edit the commits, not this file.
 
+## [1.1.1] - 2026-11-29
+
+### Fixes
+
+- The COPR package is nx-bootc, since Fedora's nx-libs replaces any package named nx
+
 ## [1.1.0] - 2026-11-29
 
 ### Features
