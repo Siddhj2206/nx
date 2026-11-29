@@ -11,9 +11,10 @@ jobs:
     trigger: release
     owner: siddhj2206
     project: nx
+    # Packit keeps the project's chroots to these (fedora-all follows new
+    # releases and retirements), which needs admin on the project.
     targets:
       - fedora-all-x86_64
       - fedora-all-aarch64
     # Cargo fetches the crates Cargo.lock pins.
     enable_net: true
-    preserve_project: true
