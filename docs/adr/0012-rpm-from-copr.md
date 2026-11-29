@@ -11,7 +11,12 @@ librpm bump that breaks nx fails the image build instead of the first
 `nx add`), files the rpmdb owns, preset handling, and a build for each
 Fedora release, rawhide included, that nobody has to add to a matrix.
 
-nx 1.1 ships `nx.spec` and `.packit.yaml`. Packit builds every published
+nx 1.1 ships `nx.spec` and `.packit.yaml`. The package is `nx-bootc`, not
+`nx`: Fedora's `nx-libs` (the NX remote desktop libraries) provides `nx`
+and obsoletes `nx < 3.5.0-19`, so `dnf install nx` picks it, and the first
+`dnf upgrade` after installing a package named `nx` replaces it. No Fedora
+package ships nx's files, so the command, the binaries and the COPR
+project keep the name. Packit builds every published
 release in the COPR `siddhj2206/nx` for every Fedora release in support
 and rawhide, on x86_64 and aarch64. The RPM holds the tree
 `dev/install-tree` makes (the tarball's: binaries, units and presets,
