@@ -1,8 +1,8 @@
 # nx: product
 
-What nx 1.0 does and shows, command by command. [design.md](design.md) is
+What nx 1.1 does and shows, command by command. [design.md](design.md) is
 how and why it works; nx 0.x, the Go front end to a Nix profile, is tag
-`v0.2.0`, and its output is what 1.0 keeps.
+`v0.2.0`, and its output is what 1.x keeps.
 
 nx installs packages on a Fedora bootc system, live, without rebuilding the
 image or rebooting. It covers the everyday half of package management:
@@ -28,6 +28,10 @@ image or rebooting. It covers the everyday half of package management:
   `repo` refresh repo metadata past its expiry (one `repomd.xml` each), build
   a new generation and make it live; `rollback` goes back to an
   earlier one.
+- **One builder makes every change.** A command that changes packages runs
+  in `nx-build@.service`, as the `nx` user, and streams its output back;
+  polkit lets an administrator at the machine in without a password. Reads
+  and dry runs run in the CLI, as you.
 - **Results on stdout, progress on stderr.** `nx list | grep x` sees only
   results. Colour turns off for pipes, `NO_COLOR` and `TERM=dumb`.
 
@@ -38,6 +42,9 @@ image or rebooting. It covers the everyday half of package management:
 | `add <pkg>…` | Adds packages, live. Takes names, commands (`rg`), provides (`pkgconfig(xkbcommon)`) and files; `name@repo` pins the repo. Typos get "did you mean". A package the image must ship (kernel, drivers) gets a hint instead. `--host`/`--tool` pick the tier; `--override` and `--without` settle a command two packages provide; `--allow-scriptlets` installs despite scriptlets nx can't translate. |
 | `remove <pkg>…` | Removes packages and the dependencies only they needed; stops and disables their units first |
 | `upgrade` | Host packages to newer builds for the image, and the nixpkgs pin to its current release (`--host` or `--tool` for one tier) |
+| `outdated` | What `upgrade` would move, in both tiers, from cached metadata and the newest catalog: no network |
+| `try <pkg> [-- cmd]` | Runs a nixpkgs tool once without installing it |
+| `which <command>` | Which packages, in either tier, would give you a command |
 | `list` (`ls`) | Installed packages: host packages with their versions and what pulled them in, then tools with their release and commands |
 | `search <term>…` | Fedora, added repos and the nixpkgs catalog, each result marked with its source; 25 per source |
 | `info <pkg>` | One package: version, tier and why, repo or release, license, size, commands |
@@ -51,10 +58,11 @@ image or rebooting. It covers the everyday half of package management:
 | `sync` | Builds a generation for every deployed image; the staged-image hook, boot and the refresh timer run it |
 | `gc` | Removes generations nothing deployed needs, and the packages only they used |
 
-`add`, `remove`, `upgrade`, `rollback`, `apply` and `gc` take `--dry-run`. Exit codes: 0
-success, 1 failure, 2 misuse, 130 interrupted.
+`add`, `remove`, `upgrade`, `rollback`, `apply` and `gc` take `--dry-run`;
+`list`, `search`, `info`, `status` and `outdated` take `--json`. Exit codes:
+0 success, 1 failure, 2 misuse, 130 interrupted.
 
-In the background, `nx-sync` builds generations for a staged image and
+In the background, as `nx`, `nx-sync` builds generations for a staged image and
 `nx-refresh.timer` refreshes repo metadata every 6 hours; `nx-upgrade.timer` moves
 the nixpkgs pin weekly. What they couldn't do (a failed sync, a package
 left out of an image's generation) reaches the desktop as a notification.
@@ -156,8 +164,7 @@ warm caches):
 `search`, `info` and a resolve load the image's rpmdb and every repo into
 libsolv from `.solv` caches; that load is most of their time.
 
-## Later
+## Gone in 1.1
 
-[plan-1.1.md](plan-1.1.md) is what comes next: one builder running as `nx`,
-the prefix backend, unfree packages, extra caches and `nx migrate` removed,
-and `nx outdated`.
+1.1 removed the prefix backend and `nx shell` (ADR-0011), unfree tools and
+extra Nix caches (ADR-0010), and `nx migrate`.
