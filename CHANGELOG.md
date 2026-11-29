@@ -3,6 +3,51 @@
 What changed in each release of nx. Written by `dev/release` from the
 commit history (git-cliff, `cliff.toml`); edit the commits, not this file.
 
+## [1.1.0] - 2026-11-29
+
+### Features
+
+- Drop nx migrate and what nx 0.x and early 1.0 left behind
+- Refuse unfree tools and drop extra Nix caches
+- Drop the prefix backend and nx shell
+- Record each fallback nx takes in the journal
+- nx generations groups by image, diffs both tiers and shows local times
+- Changes refresh expired repo metadata instead of warning about it
+- Errors say what failed, why, and the command that fixes it
+- nx add --dry-run says when a package can only come with the image
+- nx outdated lists what nx upgrade would move, without the network
+- List, search, info, status and outdated take --json
+- nx which <command> says which packages would give you a command
+- nx try runs a nixpkgs tool once without installing it
+- nx add completes Fedora package names too
+- Tools' man pages and shell completions work
+- Changes name the programs still running the files they replaced
+- Before a reboot into a new Fedora release, nx names the added COPRs that have no builds for it yet
+- When a COPR rotates its key, nx shows the pinned and new fingerprints and the command that trusts it
+- nx's background services run sandboxed and nxd keeps only the capabilities it uses
+- nx builds as an RPM for COPR, through Packit
+- On an image that sets SYSEXT_LEVEL, systemd itself refuses a generation built for another image
+- nxd merges through systemd's Varlink interface and runs in its own read-only namespace
+- Every change runs in one sandboxed builder as the nx user, and nx 1.0's shared state directory is handed to nx at first boot
+
+### Fixes
+
+- Clearer warnings, nx list columns and missing-argument errors
+- Journal metadata mirror fallbacks and whether a local build worked
+- nx gc removes what an interrupted build left
+- nx sync rebuilds generations an older, known-bad nx built
+- A Nix release that changes its log no longer garbles nx's output
+- nx sync fails and nx status says so when it can't rebuild an old generation
+- A Nix error whose level nx can't read still reaches you
+- Reads say when the last metadata refresh failed
+- nx add, info and why find a package by any file its repo lists
+
+### Performance
+
+- nx sync re-solves alone only the packages a failed solve involves
+- The refresh timer fetches the next nixpkgs release ahead
+- Adding or removing a tool no longer re-merges /usr or reloads systemd
+
 ## [1.0.1] - 2026-11-20
 
 ### Fixes
