@@ -1,0 +1,60 @@
+# nx 2.0 Phase 2 spike (docs/plan-2.0.md): can a hosted runner evaluate
+# all of nixpkgs for the tools catalog, and how big is the catalog? Runs on
+# pushes to the spike branch only; delete with the branch.
+name: spike-catalog
+
+on:
+  push:
+    branches: ["spike/v2-catalog"]
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / ; nproc; free -g
+      - name: Install Nix (single-user)
+        run: |
+          sh <(curl -sSfL https://nixos.org/nix/install) --no-daemon --yes
+          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+          mkdir -p ~/.config/nix
+          echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
+      - name: Channel release
+        run: |
+          rel=$(curl -sSI https://channels.nixos.org/nixpkgs-unstable | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}')
+          echo "REL=$rel" >> "$GITHUB_ENV"
+          echo "$rel"; curl -sS "$rel/git-revision"; echo
+          mkdir -p src && curl -sSL "$rel/nixexprs.tar.xz" | tar -xJ -C src --strip-components=1
+      - name: nix-eval-jobs
+        run: nix profile install nixpkgs#nix-eval-jobs && nix-eval-jobs --help | head -3
+      - name: Evaluate every attribute
+        run: |
+          cat > top.nix <<NIX
+          import $PWD/src { system = "x86_64-linux"; config = { allowUnfree = false; allowAliases = false; }; overlays = []; }
+          NIX
+          /usr/bin/time -v nix-eval-jobs --workers 4 --max-memory-size 3072 --meta \
+            --expr "import $PWD/top.nix" > jobs.jsonl 2> eval.err || true
+          grep -E "Elapsed|Maximum resident|Exit status" eval.err
+          echo "lines $(wc -l < jobs.jsonl), bytes $(wc -c < jobs.jsonl), errors $(grep -c '"error"' jobs.jsonl)"
+          du -sh /nix/store; df -h /
+      - name: Build the catalog
+        run: |
+          pip install --quiet brotli zstandard
+          /usr/bin/time -v python3 spike/phase2/catalog.py jobs.jsonl catalog.json 2> cat.err
+          grep -E "Elapsed|Maximum resident" cat.err
+          zstd -19 -q catalog.json -o catalog.json.zst
+          ls -la catalog.json catalog.json.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalog
+          path: |
+            catalog.json.zst
+            eval.err
+          retention-days: 7
