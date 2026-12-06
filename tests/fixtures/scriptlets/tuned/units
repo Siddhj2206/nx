@@ -1,2 +1,0 @@
-/usr/lib/systemd/system/tuned.service
-/usr/lib/tmpfiles.d/tuned.conf

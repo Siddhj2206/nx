@@ -1,3 +1,6 @@
 /target/
 /dist/
 /dist
+
+__pycache__/
+*.pyc

@@ -2,46 +2,22 @@ name: ci
 
 on:
   push:
-    branches: [main, "release/*"]
+    branches: [main, v2, "release/*"]
   pull_request:
 
 permissions:
   contents: read
 
-# A new push to a PR cancels the run it replaces.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  # No debug info: smaller, faster builds and caches. Tests still backtrace.
-  CARGO_PROFILE_DEV_DEBUG: 0
-  CARGO_PROFILE_TEST_DEBUG: 0
-
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    # The image's Fedora release: nx links its libsolv and librpm.
-    container: quay.io/fedora/fedora:45
+    runs-on: ubuntu-latest
     steps:
-      - run: >-
-          dnf -y install --setopt=install_weak_deps=False
-          rust cargo clippy rustfmt gcc libsolv-devel rpm-devel ShellCheck
-          git-core gzip tar zstd
-      - uses: actions/checkout@v5
-      - uses: Swatinem/rust-cache@v2
-        with:
-          # Pushes to main and release/* save; PRs only restore.
-          save-if: ${{ github.event_name == 'push' }}
-      - uses: jdx/mise-action@v5
-        with:
-          install: false
-      - run: mise trust && mise run check
-      # What a tag builds, on every push to a release branch: a release-only
-      # failure shows up before the tag, and PRs skip the release build.
-      - if: github.event_name == 'push'
-        run: mise run dist
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --all-targets --locked -- -D warnings
+      - run: cargo +stable test --locked

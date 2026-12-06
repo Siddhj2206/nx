@@ -1,5 +1,0 @@
-# The nx system user: owns /var/lib/nx, and the builder and the timers run
-# as it (docs/design.md, *The builder*). Installed as
-# /usr/lib/sysusers.d/nx.conf.
-#Type Name ID GECOS                Home         Shell
-u!     nx   -  "nx package manager" /var/lib/nx  /usr/sbin/nologin

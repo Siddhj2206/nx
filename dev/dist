@@ -1,34 +1,28 @@
 #!/usr/bin/env bash
-# Builds a release tarball: the tree an image unpacks at / (design, M7
-# Packaging), for this machine's Fedora release and architecture, and its
-# line in SHA256SUMS. Run it on the image's Fedora (mise run dist), or in
-# the release workflow's fedora container.
-#   dev/dist <version> [out-dir]
+# dev/dist <version> [out-dir]
 set -euo pipefail
 version=${1:?usage: dev/dist <version> [out-dir]}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 out=$(realpath -m "${2:-$repo/dist}")
-# shellcheck source=/dev/null
-. /etc/os-release
-arch=$(uname -m)
-name="nx-${version}-fc${VERSION_ID}-${arch}"
-target=${CARGO_TARGET_DIR:-$repo/target}
+name="nx-${version}-x86_64-linux"
+triple=x86_64-unknown-linux-musl
 
 cd "$repo"
-cargo build --release --locked
+target=$(realpath -m "${CARGO_TARGET_DIR:-$repo/target}")
+cargo build --release --locked --target "$triple" --target-dir "$target"
+bin="$target/$triple/release"
+if [[ $("$bin/nx" --version) != "nx ${version#v}" ]]; then
+  echo "nx --version does not match $version" >&2
+  exit 1
+fi
+
 tree=$(mktemp -d)
 trap 'rm -rf "$tree"' EXIT
-bin="$target/release"
-[ "$("$bin/nx" --version)" = "nx ${version#v}" ] ||
-	{ echo "nx --version is not ${version#v}: bump the workspace version" >&2; exit 1; }
-
-"$repo/dev/install-tree" "$bin" "$tree"
-
+install -Dm755 "$bin/nx" "$tree/$name/bin/nx"
+install -Dm755 "$bin/nx-shim" "$tree/$name/bin/nx-shim"
+install -Dm644 shell/nx.sh "$tree/$name/shell/nx.sh"
 mkdir -p "$out"
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -C "$tree" -czf "$out/$name.tar.gz" etc usr
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -C "$tree" -czf "$out/$name.tar.gz" "$name"
 cd "$out"
-touch SHA256SUMS
-grep -vF "  $name.tar.gz" SHA256SUMS >SHA256SUMS.new || true
-sha256sum "$name.tar.gz" >>SHA256SUMS.new
-sort -k2 SHA256SUMS.new >SHA256SUMS && rm SHA256SUMS.new
+sha256sum "$name.tar.gz" > SHA256SUMS
 echo "$out/$name.tar.gz"

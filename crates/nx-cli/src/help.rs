@@ -7,30 +7,19 @@ use clap::CommandFactory;
 use crate::Cli;
 use crate::ui::{Problem, Stream, pad};
 
-const TAGLINE: &str = "· Fedora RPMs on the image's /usr, sealed nixpkgs tools beside it";
-const GROUPS: [&str; 3] = ["Packages", "Maintenance", "System"];
+const TAGLINE: &str = "· Install nixpkgs packages from the binary cache";
+const GROUPS: [&str; 2] = ["Packages", "Maintenance"];
 
-/// Which group each command is listed under, in `nx help`'s order within a
-/// group. The test below fails for a command left out.
 const PLACEMENT: &[(&str, &str)] = &[
     ("add", "Packages"),
     ("remove", "Packages"),
     ("upgrade", "Packages"),
-    ("outdated", "Packages"),
-    ("try", "Packages"),
     ("list", "Packages"),
     ("search", "Packages"),
     ("info", "Packages"),
-    ("why", "Packages"),
-    ("which", "Packages"),
     ("generations", "Maintenance"),
     ("rollback", "Maintenance"),
-    ("apply", "Maintenance"),
-    ("repo", "Maintenance"),
-    ("sync", "Maintenance"),
     ("gc", "Maintenance"),
-    ("status", "System"),
-    ("doctor", "System"),
 ];
 
 pub fn group(name: &str) -> &'static str {
@@ -79,7 +68,7 @@ pub fn main(s: &mut Stream) {
     }
     s.raw(format_args!(
         "\n  {}\n\n",
-        st.dim("nx <command> --help for one command; -v shows every step; nx --version for the version.")
+        st.dim("Use nx <command> --help for options and --store DIR to select the store.")
     ));
 }
 
@@ -111,15 +100,6 @@ pub fn command(s: &mut Stream, name: &str) {
         .get_arguments()
         .filter(|a| !a.is_hide_set() && !matches!(a.get_id().as_str(), "help" | "version"))
         .collect();
-    let subcommands: Vec<_> = c.get_subcommands().filter(|c| !c.is_hide_set()).collect();
-    if !subcommands.is_empty() {
-        s.raw(format_args!("\n  {}\n", st.dim("Commands")));
-        for sub in subcommands {
-            let left = format!("{}{}", st.cyan(sub.get_name()), usage_args(sub));
-            let about = sub.get_about().map(ToString::to_string).unwrap_or_default();
-            s.raw(format_args!("    {}{about}\n", pad(&left, 22)));
-        }
-    }
     if !args.is_empty() {
         s.raw(format_args!("\n  {}\n", st.dim("Options")));
         for a in args {
@@ -167,7 +147,7 @@ fn usage_args(c: &clap::Command) -> String {
 }
 
 /// The command `--help` was asked about, if any: the first argument that
-/// names a command (`nx status --help`, `nx help status`).
+/// names a command (`nx list --help`, `nx help list`).
 pub fn subcommand_from_args(args: impl Iterator<Item = String>) -> Option<String> {
     let cli = Cli::command();
     args.into_iter().find(|a| cli.find_subcommand(a).is_some())
@@ -282,8 +262,8 @@ mod tests {
         main(&mut ui.out);
         let text = out.text();
         assert!(text.contains("  Usage: nx <command> [args]\n"));
-        assert!(text.contains("\n  System\n    status"));
-        assert!(text.contains("the image nx resolves against"));
+        assert!(text.contains("\n  Maintenance\n"));
+        assert!(text.contains("List profile generations"));
     }
 
     fn missing_for(args: &[&str]) -> Option<String> {
@@ -299,30 +279,19 @@ mod tests {
             missing_for(&["nx", "add"]).as_deref(),
             Some("nx add needs a package: nx add <package>...")
         );
-        assert_eq!(
-            missing_for(&["nx", "why"]).as_deref(),
-            Some("nx why needs a name or path: nx why <name|path>")
-        );
-        assert_eq!(missing_for(&["nx", "statsu"]), None);
-        assert_eq!(
-            missing_message(
-                "Usage: nx repo add [OPTIONS] <REPO> <KEY_FILE>",
-                &["<REPO>".into(), "<KEY_FILE>".into()]
-            ),
-            "nx repo add needs a repo and a key file: nx repo add <repo> <key_file>"
-        );
+        assert_eq!(missing_for(&["nx", "frobnicate"]), None);
     }
 
     #[test]
     fn rewords_unknown_command_with_suggestion() {
         let err = Cli::command()
-            .try_get_matches_from(["nx", "statsu"])
+            .try_get_matches_from(["nx", "rolback"])
             .err()
             .map(|e| e.render().to_string())
             .unwrap_or_default();
         assert_eq!(
             reword(&err),
-            Problem::new("unknown command: statsu").reason("did you mean nx status?")
+            Problem::new("unknown command: rolback").reason("did you mean nx rollback?")
         );
         let err = Cli::command()
             .try_get_matches_from(["nx", "frobnicate"])
@@ -337,11 +306,8 @@ mod tests {
 
     #[test]
     fn finds_the_command_help_was_asked_about() {
-        let args = ["help", "status"].map(String::from);
-        assert_eq!(
-            subcommand_from_args(args.into_iter()),
-            Some("status".into())
-        );
+        let args = ["help", "list"].map(String::from);
+        assert_eq!(subcommand_from_args(args.into_iter()), Some("list".into()));
         assert_eq!(subcommand_from_args(std::iter::empty()), None);
     }
 }

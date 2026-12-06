@@ -1,0 +1,57 @@
+name: catalog
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Fetch nixpkgs-unstable channel
+        run: |
+          rel=$(curl -sSI https://channels.nixos.org/nixpkgs-unstable | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}')
+          echo "Channel release: $rel"
+          mkdir -p src
+          curl -sSL "$rel/nixexprs.tar.xz" | tar -xJ -C src --strip-components=1
+      - name: Evaluate x86_64-linux packages
+        run: |
+          nix profile install nixpkgs#nix-eval-jobs
+          cat > top.nix <<NIX
+          import $PWD/src { system = "x86_64-linux"; config = { allowUnfree = false; allowAliases = false; }; overlays = []; }
+          NIX
+          nix-eval-jobs --workers 4 --max-memory-size 3072 --meta \
+            --expr "import $PWD/top.nix" > jobs.jsonl || true
+          test -s jobs.jsonl
+      - name: Build catalog
+        run: |
+          python3 -m venv "$RUNNER_TEMP/nx-catalog"
+          "$RUNNER_TEMP/nx-catalog/bin/pip" install --quiet brotli zstandard
+          "$RUNNER_TEMP/nx-catalog/bin/python" scripts/build-catalog.py jobs.jsonl catalog.json
+          zstd -19 -q catalog.json -o catalog.json.zst
+      - name: Publish catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view catalog-latest >/dev/null 2>&1; then
+            gh release upload catalog-latest catalog.json.zst --clobber
+          else
+            gh release create catalog-latest --target "$GITHUB_SHA" --latest=false \
+              --title "nx package catalog" --notes "Daily catalog of cached nixpkgs-unstable packages." \
+              catalog.json.zst
+          fi

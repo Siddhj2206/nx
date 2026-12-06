@@ -1,2 +1,0 @@
-/usr/lib/systemd/system/redis-sentinel.service
-/usr/lib/systemd/system/redis.service
