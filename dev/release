@@ -29,7 +29,7 @@ command -v git-cliff >/dev/null || die "no git-cliff: run mise install (or mise 
 
 echo "  › nx $version from $branch"
 # A failed release leaves the tree as it found it.
-trap 'git checkout -q -- Cargo.toml Cargo.lock CHANGELOG.md nx.spec' EXIT
+trap 'git checkout -q -- Cargo.toml Cargo.lock CHANGELOG.md' EXIT
 
 # Squeeze the blank lines git-cliff leaves between sections, and the trailing one.
 git-cliff --tag "$tag" 2>/dev/null | cat -s | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' >CHANGELOG.md
@@ -38,10 +38,6 @@ grep -q "^## \[$version\]" CHANGELOG.md ||
 
 sed -i "0,/^version = \".*\"/s//version = \"$version\"/" Cargo.toml
 grep -qx "version = \"$version\"" Cargo.toml || die "Cargo.toml has no workspace version to bump"
-# The RPM's version (Packit sets it from the tag too; this keeps a local
-# rpmbuild right).
-sed -i "s/^\(Version: *\).*/\1$version/" nx.spec
-grep -q "^Version: *$version\$" nx.spec || die "nx.spec has no Version to bump"
 # The members' new version into Cargo.lock; nothing else moves.
 cargo update --workspace --offline --quiet
 
@@ -49,7 +45,7 @@ cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 
-git add Cargo.toml Cargo.lock CHANGELOG.md nx.spec
+git add Cargo.toml Cargo.lock CHANGELOG.md
 git commit -q -m "chore(release): $version"
 trap - EXIT
 git tag -a "$tag" -m "nx $version"

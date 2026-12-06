@@ -2,7 +2,7 @@
 
 use std::fmt::Display;
 
-/// An error as nx shows it (plan 1.1, *Output* rule 1): what failed in
+/// An error as nx shows it: what failed in
 /// one plain line, the reasons one per line, and the exact commands that
 /// fix it. Library errors carry data; the CLI words them into this. It
 /// travels as an error (`anyhow`), and `main` draws it.
@@ -10,7 +10,7 @@ use std::fmt::Display;
 pub struct Problem {
     pub headline: String,
     pub reasons: Vec<String>,
-    /// Lines only `-v` shows; counted otherwise (rule 2).
+    /// Additional detail shown with `-v`.
     pub more: Vec<String>,
     pub fixes: Vec<Fix>,
 }
@@ -37,11 +37,6 @@ impl Problem {
 
     pub fn reasons<S: Into<String>>(mut self, rs: impl IntoIterator<Item = S>) -> Self {
         self.reasons.extend(rs.into_iter().map(Into::into));
-        self
-    }
-
-    pub fn more<S: Into<String>>(mut self, ds: impl IntoIterator<Item = S>) -> Self {
-        self.more.extend(ds.into_iter().map(Into::into));
         self
     }
 
@@ -98,16 +93,6 @@ impl Problem {
         out.reasons.retain(|r| !r.trim().is_empty());
         out
     }
-
-    /// The headline and its reasons on one line, for a place that holds a
-    /// single line: a warning, a notification, the upgrade timer's record.
-    pub fn one_line(&self) -> String {
-        std::iter::once(&self.headline)
-            .chain(&self.reasons)
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .join(" · ")
-    }
 }
 
 impl Display for Problem {
@@ -137,19 +122,19 @@ mod tests {
         let io = std::io::Error::new(std::io::ErrorKind::NotFound, "no such file");
         let e = anyhow::Error::new(io)
             .context("reading /x: no such file")
-            .context("loading the repos");
+            .context("loading the catalog");
         assert_eq!(
             Problem::from_error(&e),
-            Problem::new("loading the repos").reasons(["reading /x", "no such file"])
+            Problem::new("loading the catalog").reasons(["reading /x", "no such file"])
         );
         // A problem under context keeps its fixes.
         let inner = Problem::new("can't resolve x")
             .reason("nothing provides y")
             .fix("", "nx search x");
-        let e = anyhow::Error::new(inner.clone()).context("building the staged image's generation");
+        let e = anyhow::Error::new(inner.clone()).context("building the next generation");
         assert_eq!(
             Problem::from_error(&e),
-            Problem::new("building the staged image's generation")
+            Problem::new("building the next generation")
                 .reasons(["can't resolve x", "nothing provides y"])
                 .fix("", "nx search x")
         );

@@ -18,16 +18,14 @@ workspace = true
 anstream = "1.0.0"
 anyhow = "1.0.104"
 clap = { version = "4.6.8", features = ["derive"] }
-nx-librpm = { version = "1.0.1", path = "../nx-librpm" }
-nx-activate = { version = "1.0.1", path = "../nx-activate" }
-nx-core = { version = "1.0.1", path = "../nx-core" }
-nx-http = { version = "1.0.1", path = "../nx-http" }
-nx-nix = { version = "1.0.1", path = "../nx-nix" }
-nx-proto = { version = "1.0.1", path = "../nx-proto" }
-nx-rpm = { version = "1.0.1", path = "../nx-rpm" }
-nx-scriptlet = { version = "1.0.1", path = "../nx-scriptlet" }
-serde_json = "1.0.154"
-clap_complete = { version = "4.6.11", features = ["unstable-dynamic"] }
-clap_mangen = "0.3.3"
-jiff = "1.0.1"
 unicode-width = "0.2.3"
+nx-store = { path = "../nx-store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+toml = "0.9"
+
+ed25519-dalek = "2"
+[dev-dependencies]
+base64 = "0.22"
+sha2 = "0.10"

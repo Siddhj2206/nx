@@ -1,7 +1,0 @@
-# Installed as /usr/lib/systemd/system-preset/90-nx.preset.
-enable nxd.socket
-enable nx-build.socket
-enable nx-select.service
-enable nx-sync.service
-enable nx-refresh.timer
-enable nx-upgrade.timer

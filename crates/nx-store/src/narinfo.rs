@@ -1,0 +1,132 @@
+use crate::{Error, Result, STORE_DIR, store_name, valid_name};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ed25519_dalek::{Signature, VerifyingKey};
+use std::collections::BTreeMap;
+
+const KEY_NAME: &str = "cache.nixos.org-1";
+const KEY: &str = "6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=";
+
+#[derive(Debug)]
+pub(crate) struct NarInfo {
+    pub path: String,
+    pub url: String,
+    pub compression: String,
+    pub file_hash: String,
+    pub file_size: u64,
+    pub nar_hash: String,
+    pub nar_size: u64,
+    pub references: Vec<String>,
+}
+
+pub fn cache_key() -> VerifyingKey {
+    // This built-in public key is covered by the signed cache fixture.
+    let mut bytes = [0; 32];
+    if STANDARD.decode_slice(KEY, &mut bytes) == Ok(32)
+        && let Ok(key) = VerifyingKey::from_bytes(&bytes)
+    {
+        return key;
+    }
+    unreachable!("invalid built-in cache public key");
+}
+
+impl NarInfo {
+    pub fn verified(text: &str, name: &str, key: &VerifyingKey) -> Result<Self> {
+        let invalid = |why: &str| Error::Invalid(format!("{name}: {why}"));
+        let mut fields = BTreeMap::new();
+        let mut signatures = Vec::new();
+        for line in text.lines() {
+            let (k, v) = line
+                .split_once(':')
+                .ok_or_else(|| invalid("invalid narinfo line"))?;
+            let v = v.strip_prefix(' ').unwrap_or(v);
+            if k == "Sig" {
+                signatures.push(v);
+            } else if fields.insert(k, v).is_some() {
+                return Err(invalid("duplicate narinfo field"));
+            }
+        }
+        let get = |field| {
+            fields
+                .get(field)
+                .copied()
+                .ok_or_else(|| invalid(&format!("narinfo lacks {field}")))
+        };
+        let size = |field| {
+            get(field)?
+                .parse::<u64>()
+                .map_err(|_| invalid(&format!("invalid {field}")))
+        };
+        let path = get("StorePath")?;
+        if store_name(path)? != name {
+            return Err(invalid("narinfo is for a different path"));
+        }
+        let refs: Vec<_> = get("References")?.split_whitespace().collect();
+        if !refs.iter().all(|r| valid_name(r)) {
+            return Err(invalid("invalid reference path"));
+        }
+        let nar_hash = get("NarHash")?;
+        let nar_size = size("NarSize")?;
+        let refs = refs
+            .iter()
+            .map(|r| format!("{STORE_DIR}/{r}"))
+            .collect::<Vec<_>>();
+        let fingerprint = format!("1;{path};{nar_hash};{nar_size};{}", refs.join(","));
+        let valid = signatures.iter().any(|s| {
+            s.strip_prefix("cache.nixos.org-1:")
+                .and_then(|s| STANDARD.decode(s).ok())
+                .and_then(|s| Signature::from_slice(&s).ok())
+                .is_some_and(|sig| key.verify_strict(fingerprint.as_bytes(), &sig).is_ok())
+        });
+        if !valid {
+            return Err(invalid(&format!(
+                "invalid or missing signature by {KEY_NAME}"
+            )));
+        }
+        let url = get("URL")?;
+        if !url.starts_with("nar/")
+            || url.split('/').any(|part| {
+                part.is_empty()
+                    || part == "."
+                    || part == ".."
+                    || !part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
+            })
+        {
+            return Err(invalid("invalid archive URL"));
+        }
+        Ok(Self {
+            path: path.into(),
+            url: url.into(),
+            compression: get("Compression")?.into(),
+            file_hash: get("FileHash")?.into(),
+            file_size: size("FileSize")?,
+            nar_hash: nar_hash.into(),
+            nar_size,
+            references: refs,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verifies_cache_signature_and_rejects_changes() {
+        let text = include_str!("cache-test.narinfo");
+        let name = "4r0d1hm8458zz59xrh22ga2p0nkwvbpy-libunistring-1.4.2";
+        let key = cache_key();
+        assert!(NarInfo::verified(text, name, &key).is_ok());
+        for changed in [
+            text.replace("2083096", "2083097"),
+            text.replace(&format!("References: {name}"), "References:"),
+            text.replace("cache.nixos.org-1:", "other:"),
+            text.replace("URL: nar/", "URL: https://other/"),
+            text.replace("URL: nar/", "URL: nar/../"),
+        ] {
+            assert!(NarInfo::verified(&changed, name, &key).is_err());
+        }
+        assert!(NarInfo::verified(text, "wrong", &key).is_err());
+    }
+}

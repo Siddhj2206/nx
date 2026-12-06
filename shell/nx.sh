@@ -1,15 +1,26 @@
 # shellcheck shell=sh
-# Puts the commands of nx's tool tier on PATH, after the system's own
-# directories, so the image and the host tier keep their names (design,
-# *Name ownership*), and their completions where bash-completion looks
-# (XDG_DATA_DIRS, after the system's; man finds their pages from PATH).
-# Installed as /etc/profile.d/nx.sh.
-case ":${PATH}:" in
-*:/var/lib/nx/current/bin:*) ;;
-*) PATH="${PATH:+$PATH:}/var/lib/nx/current/bin" && export PATH ;;
+# Source this file to make the active nx profile visible to your shell.
+NX_CURRENT=${NX_DATA_DIR:-${XDG_DATA_HOME:+$XDG_DATA_HOME/nx}}
+NX_CURRENT=${NX_CURRENT:-$HOME/.local/share/nx}/current
+
+case ":${PATH:-}:" in
+*":$NX_CURRENT/bin:"*) ;;
+*) PATH="${PATH:+$PATH:}$NX_CURRENT/bin" ;;
 esac
-# Unset means /usr/local/share:/usr/share; an empty entry would drop them.
+case ":${PKG_CONFIG_PATH:-}:" in
+*":$NX_CURRENT/lib/pkgconfig:"*) ;;
+*) PKG_CONFIG_PATH="$NX_CURRENT/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" ;;
+esac
+case ":${CPATH:-}:" in
+*":$NX_CURRENT/include:"*) ;;
+*) CPATH="$NX_CURRENT/include${CPATH:+:$CPATH}" ;;
+esac
+case ":${LD_RUN_PATH:-}:" in
+*":$NX_CURRENT/lib:"*) ;;
+*) LD_RUN_PATH="${LD_RUN_PATH:+$LD_RUN_PATH:}$NX_CURRENT/lib" ;;
+esac
 case ":${XDG_DATA_DIRS:-}:" in
-*:/var/lib/nx/current/share:*) ;;
-*) XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:/var/lib/nx/current/share" && export XDG_DATA_DIRS ;;
+*":$NX_CURRENT/share:"*) ;;
+*) XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$NX_CURRENT/share" ;;
 esac
+export NX_CURRENT PATH PKG_CONFIG_PATH CPATH LD_RUN_PATH XDG_DATA_DIRS
