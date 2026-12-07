@@ -347,3 +347,136 @@ fn forced_binary_is_a_hard_link_with_a_store_record() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn preinstall_respects_user_removals_reapply_and_failed_fetch_retry() -> Result<()> {
+    use Node::{Directory as Dir, File as Text};
+    const PKG_A: &str = "/nix/store/55555555555555555555555555555555-alpha-1";
+    const PKG_B: &str = "/nix/store/66666666666666666666666666666666-beta-1";
+    const PKG_C: &str = "/nix/store/77777777777777777777777777777777-gamma-1";
+
+    let tmp = tempfile::tempdir()?;
+    let store = tmp.path().join("store");
+    let data = tmp.path().join("state");
+    let lists = tmp.path().join("preinstall.d");
+    fs::create_dir(&store)?;
+    fs::create_dir(&data)?;
+    fs::create_dir(&lists)?;
+
+    let key = SigningKey::from_bytes(&[9; 32]);
+    let verified = key.verifying_key();
+    let mut cache = Cache::default();
+    for path in [PKG_A, PKG_B, PKG_C] {
+        cache.insert(
+            &key,
+            path,
+            &[],
+            Dir(&[("share", Dir(&[("ok", Text("1"))]))]),
+        )?;
+    }
+    let pkg = |path: &str| Package {
+        version: "1".into(),
+        description: "Fixture".into(),
+        main_program: None,
+        bin: vec![],
+        paths: vec![path.into()],
+        dev: None,
+    };
+    let catalog = Catalog(BTreeMap::from([
+        ("alpha".into(), pkg(PKG_A)),
+        ("beta".into(), pkg(PKG_B)),
+        ("gamma".into(), pkg(PKG_C)),
+    ]));
+    catalog.save(&data.join("catalog.json.zst"))?;
+
+    let list_file = lists.join("mercury.toml");
+    fs::write(&list_file, "packages = [\"alpha\", \"beta\"]\n")?;
+
+    let mut ui = Ui::plain(ui::SharedBuf::default(), ui::SharedBuf::default());
+    let pre = |dry_run: bool, reapply: bool| Command::Preinstall {
+        dir: Some(lists.clone()),
+        dry_run,
+        reapply,
+    };
+
+    // Dry run does not mutate generations or preinstall.toml.
+    run(
+        pre(true, false),
+        &data,
+        &store,
+        &Cache::default(),
+        &verified,
+        &mut ui,
+    )?;
+    assert_eq!(state::current(&data)?, None);
+    assert!(!data.join(preinstall::STATE_FILE).exists());
+
+    // Failed fetch leaves preinstall.toml unwritten so a later retry works.
+    let broken = run(
+        pre(false, false),
+        &data,
+        &store,
+        &Cache::default(),
+        &verified,
+        &mut ui,
+    );
+    assert!(broken.is_err());
+    assert_eq!(state::current(&data)?, None);
+    assert!(!data.join(preinstall::STATE_FILE).exists());
+
+    // Real preinstall creates generation 1 and records both packages.
+    run(pre(false, false), &data, &store, &cache, &verified, &mut ui)?;
+    assert_eq!(state::current(&data)?, Some(1));
+    let applied = preinstall::read_applied(&data)?;
+    assert_eq!(applied, BTreeSet::from(["alpha".into(), "beta".into()]));
+
+    // Second run is a zero-network no-op.
+    run(
+        pre(false, false),
+        &data,
+        &store,
+        &Cache::default(),
+        &verified,
+        &mut ui,
+    )?;
+    assert_eq!(state::current(&data)?, Some(1));
+
+    // User removes alpha; subsequent preinstall leaves it removed.
+    run(
+        Command::Remove {
+            package: vec!["alpha".into()],
+            dry_run: false,
+        },
+        &data,
+        &store,
+        &Cache::default(),
+        &verified,
+        &mut ui,
+    )?;
+    assert_eq!(state::current(&data)?, Some(2));
+    run(
+        pre(false, false),
+        &data,
+        &store,
+        &Cache::default(),
+        &verified,
+        &mut ui,
+    )?;
+    assert_eq!(state::current(&data)?, Some(2));
+    assert!(!state::read_lock(&data, 2)?.packages.contains_key("alpha"));
+
+    // Adding gamma to the list installs only gamma, keeping alpha removed.
+    fs::write(&list_file, "packages = [\"alpha\", \"beta\", \"gamma\"]\n")?;
+    run(pre(false, false), &data, &store, &cache, &verified, &mut ui)?;
+    assert_eq!(state::current(&data)?, Some(3));
+    let lock = state::read_lock(&data, 3)?;
+    assert!(!lock.packages.contains_key("alpha"));
+    assert!(lock.packages.contains_key("beta"));
+    assert!(lock.packages.contains_key("gamma"));
+
+    // --reapply restores the user-removed package.
+    run(pre(false, true), &data, &store, &cache, &verified, &mut ui)?;
+    assert_eq!(state::current(&data)?, Some(4));
+    assert!(state::read_lock(&data, 4)?.packages.contains_key("alpha"));
+    Ok(())
+}
