@@ -60,7 +60,12 @@ impl NarInfo {
         if store_name(path)? != name {
             return Err(invalid("narinfo is for a different path"));
         }
-        let refs: Vec<_> = get("References")?.split_whitespace().collect();
+        let refs: Vec<_> = fields
+            .get("References")
+            .copied()
+            .unwrap_or_default()
+            .split_whitespace()
+            .collect();
         if !refs.iter().all(|r| valid_name(r)) {
             return Err(invalid("invalid reference path"));
         }
@@ -121,6 +126,7 @@ mod tests {
         for changed in [
             text.replace("2083096", "2083097"),
             text.replace(&format!("References: {name}"), "References:"),
+            text.replace(&format!("References: {name}\n"), ""),
             text.replace("cache.nixos.org-1:", "other:"),
             text.replace("URL: nar/", "URL: https://other/"),
             text.replace("URL: nar/", "URL: nar/../"),
@@ -128,5 +134,26 @@ mod tests {
             assert!(NarInfo::verified(&changed, name, &key).is_err());
         }
         assert!(NarInfo::verified(text, "wrong", &key).is_err());
+    }
+
+    #[test]
+    fn allows_omitted_references_line_when_signed() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let signing = SigningKey::from_bytes(&[7; 32]);
+        let key = signing.verifying_key();
+        let name = "5yk9i4x442q0gi3xhjwlkmzq30m8dxmr-xgcc-16.2.0-libgcc";
+        let path = format!("{STORE_DIR}/{name}");
+        let nar_hash = "sha256:0000000000000000000000000000000000000000000000000000";
+        let nar_size = 1234u64;
+        let fingerprint = format!("1;{path};{nar_hash};{nar_size};");
+        let sig = STANDARD.encode(signing.sign(fingerprint.as_bytes()).to_bytes());
+        let text = format!(
+            "StorePath: {path}\nURL: nar/test.nar.zst\nCompression: zstd\nFileHash: {nar_hash}\nFileSize: 100\nNarHash: {nar_hash}\nNarSize: {nar_size}\nSig: {KEY_NAME}:{sig}\n"
+        );
+        let Ok(info) = NarInfo::verified(&text, name, &key) else {
+            panic!("expected signed narinfo without References line to verify");
+        };
+        assert!(info.references.is_empty());
     }
 }
