@@ -384,6 +384,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "kuiper-cli"
+version = "2.0.0"
+dependencies = [
+ "anstream",
+ "anyhow",
+ "base64 0.22.1",
+ "clap",
+ "ed25519-dalek",
+ "kuiper-store",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml",
+ "unicode-width",
+]
+
+[[package]]
+name = "kuiper-shim"
+version = "2.0.0"
+
+[[package]]
+name = "kuiper-store"
+version = "2.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "ureq",
+ "xz2",
+ "zstd",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -417,44 +455,6 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "nx-cli"
-version = "2.0.0"
-dependencies = [
- "anstream",
- "anyhow",
- "base64 0.22.1",
- "clap",
- "ed25519-dalek",
- "nx-store",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "toml",
- "unicode-width",
-]
-
-[[package]]
-name = "nx-shim"
-version = "2.0.0"
-
-[[package]]
-name = "nx-store"
-version = "2.0.0"
-dependencies = [
- "base64 0.22.1",
- "ed25519-dalek",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror",
- "ureq",
- "xz2",
- "zstd",
-]
 
 [[package]]
 name = "once_cell"

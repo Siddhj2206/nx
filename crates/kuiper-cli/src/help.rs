@@ -1,4 +1,4 @@
-//! `nx help`, drawn like nx 0.x's: commands in groups, names in cyan, one
+//! `kuiper help`, drawn like nx 0.x's: commands in groups, names in cyan, one
 //! line each. The commands, their arguments and their descriptions come from
 //! clap's definitions, so there is one place to change them.
 
@@ -35,11 +35,11 @@ pub fn main(s: &mut Stream) {
     let st = s.style;
     s.raw(format_args!(
         "\n  {} {}\n\n",
-        st.bold("nx"),
+        st.bold("kuiper"),
         st.dim(TAGLINE)
     ));
     s.raw(format_args!(
-        "  {} nx <command> [args]\n",
+        "  {} kuiper <command> [args]\n",
         st.bold("Usage:")
     ));
     // One column for every description: the longest usage, plus two.
@@ -69,7 +69,7 @@ pub fn main(s: &mut Stream) {
     }
     s.raw(format_args!(
         "\n  {}\n\n",
-        st.dim("Use nx <command> --help for options and --store DIR to select the store.")
+        st.dim("Use kuiper <command> --help for options and --store DIR to select the store.")
     ));
 }
 
@@ -84,11 +84,11 @@ pub fn command(s: &mut Stream, name: &str) {
     let about = c.get_about().map(ToString::to_string).unwrap_or_default();
     s.raw(format_args!(
         "\n  {} {}\n\n",
-        st.bold(&format!("nx {name}")),
+        st.bold(&format!("kuiper {name}")),
         st.dim(&format!("· {about}"))
     ));
     s.raw(format_args!(
-        "  {} nx {}{}\n",
+        "  {} kuiper {}{}\n",
         st.bold("Usage:"),
         name,
         if c.has_subcommands() {
@@ -148,15 +148,15 @@ fn usage_args(c: &clap::Command) -> String {
 }
 
 /// The command `--help` was asked about, if any: the first argument that
-/// names a command (`nx list --help`, `nx help list`).
+/// names a command (`kuiper list --help`, `kuiper help list`).
 pub fn subcommand_from_args(args: impl Iterator<Item = String>) -> Option<String> {
     let cli = Cli::command();
     args.into_iter().find(|a| cli.find_subcommand(a).is_some())
 }
 
-/// clap's rendered error as nx's problem: drops the `error: ` prefix, the
+/// clap's rendered error as kuiper's problem: drops the `error: ` prefix, the
 /// usage block and clap's own "for more information" line, and turns
-/// "a similar subcommand exists: 'add'" into "did you mean nx add?".
+/// "a similar subcommand exists: 'add'" into "did you mean kuiper add?".
 pub fn reword(rendered: &str) -> Problem {
     let mut lines = rendered.lines().map(str::trim).filter(|l| !l.is_empty());
     let message = lines
@@ -173,7 +173,7 @@ pub fn reword(rendered: &str) -> Problem {
         .map(|l| l.replace('\'', ""))
     {
         if let Some(name) = tip.strip_prefix("a similar subcommand exists: ") {
-            problem = problem.reason(format!("did you mean nx {name}?"));
+            problem = problem.reason(format!("did you mean kuiper {name}?"));
             suggested = true;
         } else if let Some(arg) = tip.strip_prefix("a similar argument exists: ") {
             problem = problem.reason(format!("did you mean {arg}?"));
@@ -183,13 +183,13 @@ pub fn reword(rendered: &str) -> Problem {
         }
     }
     if !suggested {
-        problem = problem.fix("Every command", "nx help");
+        problem = problem.fix("Every command", "kuiper help");
     }
     problem
 }
 
-/// clap's "the following required arguments were not provided" as nx
-/// says it: `nx add needs a package: nx add <package>...`. `None` for any
+/// clap's "the following required arguments were not provided" as kuiper
+/// says it: `kuiper add needs a package: kuiper add <package>...`. `None` for any
 /// other error.
 pub fn missing(err: &clap::Error) -> Option<String> {
     use clap::error::{ContextKind, ContextValue, ErrorKind};
@@ -262,7 +262,7 @@ mod tests {
         let mut ui = Ui::plain(out.clone(), SharedBuf::default());
         main(&mut ui.out);
         let text = out.text();
-        assert!(text.contains("  Usage: nx <command> [args]\n"));
+        assert!(text.contains("  Usage: kuiper <command> [args]\n"));
         assert!(text.contains("\n  Maintenance\n"));
         assert!(text.contains("List profile generations"));
     }
@@ -277,31 +277,31 @@ mod tests {
     #[test]
     fn says_what_a_command_needs() {
         assert_eq!(
-            missing_for(&["nx", "add"]).as_deref(),
-            Some("nx add needs a package: nx add <package>...")
+            missing_for(&["kuiper", "add"]).as_deref(),
+            Some("kuiper add needs a package: kuiper add <package>...")
         );
-        assert_eq!(missing_for(&["nx", "frobnicate"]), None);
+        assert_eq!(missing_for(&["kuiper", "frobnicate"]), None);
     }
 
     #[test]
     fn rewords_unknown_command_with_suggestion() {
         let err = Cli::command()
-            .try_get_matches_from(["nx", "rolback"])
+            .try_get_matches_from(["kuiper", "rolback"])
             .err()
             .map(|e| e.render().to_string())
             .unwrap_or_default();
         assert_eq!(
             reword(&err),
-            Problem::new("unknown command: rolback").reason("did you mean nx rollback?")
+            Problem::new("unknown command: rolback").reason("did you mean kuiper rollback?")
         );
         let err = Cli::command()
-            .try_get_matches_from(["nx", "frobnicate"])
+            .try_get_matches_from(["kuiper", "frobnicate"])
             .err()
             .map(|e| e.render().to_string())
             .unwrap_or_default();
         assert_eq!(
             reword(&err),
-            Problem::new("unknown command: frobnicate").fix("Every command", "nx help")
+            Problem::new("unknown command: frobnicate").fix("Every command", "kuiper help")
         );
     }
 

@@ -7,8 +7,8 @@ use std::io::ErrorKind;
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 
-pub const VENDOR_DIR: &str = "/usr/share/nx/preinstall.d";
-pub const ETC_DIR: &str = "/etc/nx/preinstall.d";
+pub const VENDOR_DIR: &str = "/usr/share/kuiper/preinstall.d";
+pub const ETC_DIR: &str = "/etc/kuiper/preinstall.d";
 pub const STATE_FILE: &str = "preinstall.toml";
 
 #[derive(Default, Deserialize)]
@@ -23,14 +23,14 @@ struct AppliedState {
     applied: BTreeSet<String>,
 }
 
-/// Read declared preinstall packages from `override_dir`, `NX_PREINSTALL_DIR`,
-/// or the default system directories (`/usr/share/nx/preinstall.d` and
-/// `/etc/nx/preinstall.d`).
+/// Read declared preinstall packages from `override_dir`, `KUIPER_PREINSTALL_DIR`,
+/// or the default system directories (`/usr/share/kuiper/preinstall.d` and
+/// `/etc/kuiper/preinstall.d`).
 pub fn declared(override_dir: Option<&Path>) -> Result<Vec<String>> {
     if let Some(dir) = override_dir {
         return declared_from_dirs(&[dir]);
     }
-    if let Some(dir) = std::env::var_os("NX_PREINSTALL_DIR").filter(|s| !s.is_empty()) {
+    if let Some(dir) = std::env::var_os("KUIPER_PREINSTALL_DIR").filter(|s| !s.is_empty()) {
         return declared_from_dirs(&[Path::new(&dir)]);
     }
     declared_from_dirs(&[Path::new(VENDOR_DIR), Path::new(ETC_DIR)])
@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn applied_state_round_trips_atomically() -> Result<()> {
         let tmp = tempfile::tempdir()?;
-        let data = tmp.path().join("nx-data");
+        let data = tmp.path().join("kuiper-data");
         assert!(read_applied(&data)?.is_empty());
 
         let applied = BTreeSet::from(["atuin".to_owned(), "starship".to_owned()]);

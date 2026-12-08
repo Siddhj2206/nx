@@ -27,7 +27,7 @@ esac
 ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "$tag exists"
 command -v git-cliff >/dev/null || die "no git-cliff: run mise install (or mise run release)"
 
-echo "  › nx $version from $branch"
+echo "  › kuiper $version from $branch"
 # A failed release leaves the tree as it found it.
 trap 'git checkout -q -- Cargo.toml Cargo.lock CHANGELOG.md' EXIT
 
@@ -48,7 +48,7 @@ cargo test --locked
 git add Cargo.toml Cargo.lock CHANGELOG.md
 git commit -q -m "chore(release): $version"
 trap - EXIT
-git tag -a "$tag" -m "nx $version"
+git tag -a "$tag" -m "kuiper $version"
 echo "  ✓ committed and tagged $tag"
 git --no-pager show --stat --format='%h %s' HEAD
 echo

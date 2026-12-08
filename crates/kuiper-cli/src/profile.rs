@@ -1,7 +1,7 @@
 use crate::state::Installed;
 use crate::ui::Ui;
 use anyhow::{Context, Result, bail};
-use nx_store::{STORE_DIR, store_name};
+use kuiper_store::{STORE_DIR, store_name};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
@@ -79,7 +79,7 @@ fn expose_bins(generation: &Path, output: &Path, force: bool, ui: &mut Ui) -> Re
         }
         if !force && Path::new("/usr/bin").join(&name).exists() {
             ui.warn(format_args!(
-                "Skipping {} because /usr/bin already provides it. Use --force to expose the nx copy.",
+                "Skipping {} because /usr/bin already provides it. Use --force to expose the kuiper copy.",
                 name.to_string_lossy()
             ));
             continue;
@@ -87,16 +87,16 @@ fn expose_bins(generation: &Path, output: &Path, force: bool, ui: &mut Ui) -> Re
         let link = generation.join("bin").join(&name);
         if link.exists() {
             ui.warn(format_args!(
-                "Skipping {} because another nx package provides it.",
+                "Skipping {} because another kuiper package provides it.",
                 name.to_string_lossy()
             ));
             continue;
         }
         let local = generation.join(".shim");
         if !local.exists() {
-            let shim = match std::env::var_os("NX_SHIM") {
+            let shim = match std::env::var_os("KUIPER_SHIM") {
                 Some(path) => PathBuf::from(path),
-                None => std::env::current_exe()?.with_file_name("nx-shim"),
+                None => std::env::current_exe()?.with_file_name("kuiper-shim"),
             };
             fs::copy(&shim, &local).with_context(|| format!("copying shim {}", shim.display()))?;
         }

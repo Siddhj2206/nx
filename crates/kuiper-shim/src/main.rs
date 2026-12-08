@@ -71,7 +71,7 @@ fn terminfo_dirs(caller: Option<OsString>) -> OsString {
 
 fn fail(argv0: &OsString, msg: &str) -> ExitCode {
     let name = Path::new(argv0).file_name().unwrap_or(argv0.as_os_str());
-    eprintln!("nx: {}: {msg}", name.to_string_lossy());
+    eprintln!("kuiper: {}: {msg}", name.to_string_lossy());
     ExitCode::from(127)
 }
 
@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn finds_the_store_path_beside_bin() -> std::io::Result<()> {
-        let g = std::env::temp_dir().join(format!("nx-shim-{}", std::process::id()));
+        let g = std::env::temp_dir().join(format!("kuiper-shim-{}", std::process::id()));
         std::fs::create_dir_all(g.join("bin"))?;
         std::fs::create_dir_all(g.join("shims"))?;
         std::fs::write(

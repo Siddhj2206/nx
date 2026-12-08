@@ -43,9 +43,9 @@ jobs:
           test -s jobs.jsonl
       - name: Build catalog
         run: |
-          python3 -m venv "$RUNNER_TEMP/nx-catalog"
-          "$RUNNER_TEMP/nx-catalog/bin/pip" install --quiet brotli zstandard
-          "$RUNNER_TEMP/nx-catalog/bin/python" scripts/build-catalog.py jobs.jsonl catalog.json
+          python3 -m venv "$RUNNER_TEMP/kuiper-catalog"
+          "$RUNNER_TEMP/kuiper-catalog/bin/pip" install --quiet brotli zstandard
+          "$RUNNER_TEMP/kuiper-catalog/bin/python" scripts/build-catalog.py jobs.jsonl catalog.json
           zstd -19 -q catalog.json -o catalog.json.zst
       - name: Publish catalog
         env:
@@ -55,6 +55,6 @@ jobs:
             gh release upload catalog-latest catalog.json.zst --clobber
           else
             gh release create catalog-latest --target "$GITHUB_SHA" --latest=false \
-              --title "nx package catalog" --notes "Daily catalog of cached nixpkgs-unstable packages." \
+              --title "kuiper package catalog" --notes "Daily catalog of cached nixpkgs-unstable packages." \
               catalog.json.zst
           fi

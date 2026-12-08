@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn nix-eval-jobs JSON lines into the nx catalog for x86_64-linux."""
+"""Turn nix-eval-jobs JSON lines into the kuiper catalog for x86_64-linux."""
 
 import concurrent.futures
 import json
@@ -16,7 +16,7 @@ CACHE = "https://cache.nixos.org"
 
 
 def get(path):
-    request = urllib.request.Request(f"{CACHE}/{path}", headers={"User-Agent": "nx-catalog"})
+    request = urllib.request.Request(f"{CACHE}/{path}", headers={"User-Agent": "kuiper-catalog"})
     for attempt in range(4):
         try:
             with urllib.request.urlopen(request, timeout=30) as response:

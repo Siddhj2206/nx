@@ -1,8 +1,8 @@
 use crate::{profile, ui::Ui};
 use anyhow::{Context, Result, bail};
-use nx_store::catalog::Package;
-use nx_store::fetch::{self, Fetcher};
-use nx_store::gc;
+use kuiper_store::catalog::Package;
+use kuiper_store::fetch::{self, Fetcher};
+use kuiper_store::gc;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -30,9 +30,9 @@ struct Manifest<'a> {
 
 pub fn data_dir() -> Result<PathBuf> {
     for (var, suffix) in [
-        ("NX_DATA_DIR", ""),
-        ("XDG_DATA_HOME", "nx"),
-        ("HOME", ".local/share/nx"),
+        ("KUIPER_DATA_DIR", ""),
+        ("XDG_DATA_HOME", "kuiper"),
+        ("HOME", ".local/share/kuiper"),
     ] {
         if let Some(root) = std::env::var_os(var).filter(|s| !s.is_empty()) {
             let root = PathBuf::from(root);
@@ -43,7 +43,7 @@ pub fn data_dir() -> Result<PathBuf> {
             });
         }
     }
-    bail!("Set NX_DATA_DIR, XDG_DATA_HOME, or HOME");
+    bail!("Set KUIPER_DATA_DIR, XDG_DATA_HOME, or HOME");
 }
 
 pub fn directory_lock(dir: &Path, create: bool) -> Result<Option<File>> {
@@ -179,9 +179,9 @@ fn ensure_store(data: &Path, store: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Other nx profiles sharing this store are GC roots as well.
+/// Other kuiper profiles sharing this store are GC roots as well.
 fn register_profile(data: &Path, store: &Path) -> Result<()> {
-    let dir = store.join(".nx-profiles");
+    let dir = store.join(".kuiper-profiles");
     fs::create_dir_all(&dir)?;
     let data = data.canonicalize()?;
     for entry in fs::read_dir(&dir)? {
@@ -234,7 +234,7 @@ pub fn collect(data: &Path, store: &Path, keep: usize, dry_run: bool, ui: &mut U
     for (_, n) in kept {
         closures.push(read_lock(&data, *n)?.closure);
     }
-    match fs::read_dir(store.join(".nx-profiles")) {
+    match fs::read_dir(store.join(".kuiper-profiles")) {
         Ok(entries) => {
             for entry in entries {
                 let entry = entry?;

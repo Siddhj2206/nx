@@ -4,23 +4,24 @@ set -euo pipefail
 version=${1:?usage: dev/dist <version> [out-dir]}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 out=$(realpath -m "${2:-$repo/dist}")
-name="nx-${version}-x86_64-linux"
+name="kuiper-${version}-x86_64-linux"
 triple=x86_64-unknown-linux-musl
 
 cd "$repo"
 target=$(realpath -m "${CARGO_TARGET_DIR:-$repo/target}")
 cargo build --release --locked --target "$triple" --target-dir "$target"
 bin="$target/$triple/release"
-if [[ $("$bin/nx" --version) != "nx ${version#v}" ]]; then
-  echo "nx --version does not match $version" >&2
+if [[ $("$bin/kuiper" --version) != "kuiper ${version#v}" ]]; then
+  echo "kuiper --version does not match $version" >&2
   exit 1
 fi
 
 tree=$(mktemp -d)
 trap 'rm -rf "$tree"' EXIT
-install -Dm755 "$bin/nx" "$tree/$name/bin/nx"
-install -Dm755 "$bin/nx-shim" "$tree/$name/bin/nx-shim"
-install -Dm644 shell/nx.sh "$tree/$name/shell/nx.sh"
+install -Dm755 "$bin/kuiper" "$tree/$name/bin/kuiper"
+ln -s kuiper "$tree/$name/bin/kpx"
+install -Dm755 "$bin/kuiper-shim" "$tree/$name/bin/kuiper-shim"
+install -Dm644 shell/kuiper.sh "$tree/$name/shell/kuiper.sh"
 mkdir -p "$out"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -C "$tree" -czf "$out/$name.tar.gz" "$name"
 cd "$out"

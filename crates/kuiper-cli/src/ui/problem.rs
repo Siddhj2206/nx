@@ -1,8 +1,8 @@
-//! [`Problem`]: an error as nx shows it, and how any error becomes one.
+//! [`Problem`]: an error as kuiper shows it, and how any error becomes one.
 
 use std::fmt::Display;
 
-/// An error as nx shows it: what failed in
+/// An error as kuiper shows it: what failed in
 /// one plain line, the reasons one per line, and the exact commands that
 /// fix it. Library errors carry data; the CLI words them into this. It
 /// travels as an error (`anyhow`), and `main` draws it.
@@ -130,13 +130,13 @@ mod tests {
         // A problem under context keeps its fixes.
         let inner = Problem::new("can't resolve x")
             .reason("nothing provides y")
-            .fix("", "nx search x");
+            .fix("", "kuiper search x");
         let e = anyhow::Error::new(inner.clone()).context("building the next generation");
         assert_eq!(
             Problem::from_error(&e),
             Problem::new("building the next generation")
                 .reasons(["can't resolve x", "nothing provides y"])
-                .fix("", "nx search x")
+                .fix("", "kuiper search x")
         );
         assert_eq!(
             Problem::from_error(&anyhow::Error::new(inner.clone())),

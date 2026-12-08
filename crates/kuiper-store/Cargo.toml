@@ -1,6 +1,6 @@
 [package]
-name = "nx-store"
-description = "Verified binary cache and catalog for nx"
+name = "kuiper-store"
+description = "Verified binary cache and catalog for kuiper"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true

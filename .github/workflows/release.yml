@@ -55,6 +55,6 @@ jobs:
         run: |
           gh api "repos/${MERCURY_REPO}/dispatches" \
             -f event_type=upstream-release \
-            -f "client_payload[source]=nx" \
+            -f "client_payload[source]=kuiper" \
             -f "client_payload[group]=routine" \
             -f "client_payload[tag]=${TAG}"

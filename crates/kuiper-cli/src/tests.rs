@@ -4,16 +4,16 @@ use super::*;
 use anyhow::Context;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use nx_store::catalog::Package;
-use nx_store::{Error, store_name};
+use kuiper_store::catalog::Package;
+use kuiper_store::{Error, store_name};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read};
 use std::os::unix::fs::MetadataExt;
 
-const OUT: &str = "/nix/store/00000000000000000000000000000000-nxtest-1";
-const DEV: &str = "/nix/store/11111111111111111111111111111111-nxtest-1-dev";
+const OUT: &str = "/nix/store/00000000000000000000000000000000-kuipertest-1";
+const DEV: &str = "/nix/store/11111111111111111111111111111111-kuipertest-1-dev";
 const DEP: &str = "/nix/store/22222222222222222222222222222222-dependency";
 const MESA: &str = "/nix/store/33333333333333333333333333333333-mesa-1-dev";
 const FOREIGN: &str = "/nix/store/44444444444444444444444444444444-foreign";
@@ -22,7 +22,7 @@ const FOREIGN: &str = "/nix/store/44444444444444444444444444444444-foreign";
 struct Cache(BTreeMap<String, Vec<u8>>);
 
 impl Fetcher for Cache {
-    fn get(&self, url: &str) -> nx_store::Result<Box<dyn Read>> {
+    fn get(&self, url: &str) -> kuiper_store::Result<Box<dyn Read>> {
         self.0
             .get(url)
             .cloned()
@@ -108,7 +108,7 @@ impl Cache {
         let filenames = references
             .iter()
             .map(|path| store_name(path))
-            .collect::<nx_store::Result<Vec<_>>>()?;
+            .collect::<kuiper_store::Result<Vec<_>>>()?;
         let fingerprint = format!("1;{path};{hash};{size};{}", references.join(","));
         let signature = STANDARD.encode(key.sign(fingerprint.as_bytes()).to_bytes());
         let url = format!("nar/{name}.nar");
@@ -190,7 +190,7 @@ fn install_remove_rollback_and_collect() -> Result<()> {
         dev: dev.map(str::to_owned),
     };
     let catalog = Catalog(BTreeMap::from([
-        ("nxtest".into(), package(OUT, Some(DEV))),
+        ("kuipertest".into(), package(OUT, Some(DEV))),
         ("gpu".into(), package(MESA, None)),
     ]));
     catalog.save(&data.join("catalog.json.zst"))?;
@@ -233,7 +233,7 @@ fn install_remove_rollback_and_collect() -> Result<()> {
         ))
     );
     let manifest = fs::read_to_string(data.join("manifest.toml"))?;
-    assert!(manifest.contains("nxtest"));
+    assert!(manifest.contains("kuipertest"));
 
     // A second profile sharing the store protects its closure from the first's GC.
     let offline = Cache::default();
@@ -257,7 +257,7 @@ fn install_remove_rollback_and_collect() -> Result<()> {
     assert_eq!(state::current(&data)?, Some(1));
     run(remove(false), &data, &store, &offline, &verified, &mut ui)?;
     assert_eq!(state::current(&data)?, Some(2));
-    assert!(!fs::read_to_string(data.join("manifest.toml"))?.contains("nxtest"));
+    assert!(!fs::read_to_string(data.join("manifest.toml"))?.contains("kuipertest"));
     assert!(!current.join("include/x.h").exists());
     let gc = |dry_run| Command::Gc { keep: 1, dry_run };
     run(gc(true), &data, &store, &offline, &verified, &mut ui)?;
@@ -318,7 +318,7 @@ fn forced_binary_is_a_hard_link_with_a_store_record() -> Result<()> {
     fs::create_dir_all(&bin)?;
     fs::copy("/usr/bin/sh", bin.join("sh")).context("creating a host binary fixture")?;
     let generation = tmp.path().join("generation");
-    // Supply a generation-local copy so this test needs no built nx-shim.
+    // Supply a generation-local copy so this test needs no built kuiper-shim.
     fs::create_dir(&generation)?;
     fs::copy("/usr/bin/sh", generation.join(".shim"))?;
     let catalog = BTreeMap::from([(

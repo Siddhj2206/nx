@@ -1,12 +1,12 @@
 # git-cliff: CHANGELOG.md from Conventional Commits (docs/development.md).
-# Only what a user of nx notices goes in: features, fixes, performance and
+# Only what a user of kuiper notices goes in: features, fixes, performance and
 # anything breaking. Docs, tests, CI, refactors and chores stay in git log.
 
 [changelog]
 header = """
 # Changelog
 
-What changed in each release of nx. Written by `dev/release` from the
+What changed in each release of kuiper. Written by `dev/release` from the
 commit history (git-cliff, `cliff.toml`); edit the commits, not this file.
 """
 body = """
@@ -19,7 +19,7 @@ body = """
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim }}
 {% for commit in commits %}
-- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{% if commit.message is matching("^nx") %}{{ commit.message }}{% else %}{{ commit.message | upper_first }}{% endif %}\
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{% if commit.message is matching("^kuiper") %}{{ commit.message }}{% else %}{{ commit.message | upper_first }}{% endif %}\
 {% endfor %}
 {% endfor %}
 """

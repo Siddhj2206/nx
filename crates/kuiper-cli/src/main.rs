@@ -9,8 +9,8 @@ mod tests;
 
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
-use nx_store::catalog::{Catalog, DEFAULT_URL, Package};
-use nx_store::fetch::{Fetcher, cache_key, http_agent};
+use kuiper_store::catalog::{Catalog, DEFAULT_URL, Package};
+use kuiper_store::fetch::{Fetcher, cache_key, http_agent};
 use state::Installed;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -19,9 +19,9 @@ use std::time::Instant;
 use ui::{Problem, Ui, pad};
 
 #[derive(Parser)]
-#[command(name = "nx", version)]
+#[command(name = "kuiper", version)]
 struct Cli {
-    /// Store directory (defaults to NX_STORE or /nix/store)
+    /// Store directory (defaults to KUIPER_STORE or /nix/store)
     #[arg(long, global = true, value_name = "DIR")]
     store: Option<PathBuf>,
     /// Print every progress step
@@ -107,7 +107,7 @@ enum Command {
     },
     /// Install packages declared in preinstall lists
     Preinstall {
-        /// Directory of .toml preinstall lists (defaults to NX_PREINSTALL_DIR or system preinstall.d)
+        /// Directory of .toml preinstall lists (defaults to KUIPER_PREINSTALL_DIR or system preinstall.d)
         #[arg(long, value_name = "DIR")]
         dir: Option<PathBuf>,
         /// Show changes without applying them
@@ -132,7 +132,7 @@ fn main() -> ExitCode {
     };
     let result = (|| {
         let data = state::data_dir()?;
-        let store = cli.store.unwrap_or_else(nx_store::fetch::store_dir);
+        let store = cli.store.unwrap_or_else(kuiper_store::fetch::store_dir);
         run(command, &data, &store, &http_agent(), &cache_key(), &mut ui)
     })();
     match result {
@@ -174,9 +174,12 @@ fn resolve_with_hint<'a>(catalog: &'a Catalog, name: &str) -> Result<(&'a str, &
         Err(err) => {
             let mut problem = Problem::new(err.to_string());
             if let Some(hint) = catalog.suggest(name) {
-                problem = problem.fix(format!("Did you mean {hint}?"), format!("nx add {hint}"));
+                problem = problem.fix(
+                    format!("Did you mean {hint}?"),
+                    format!("kuiper add {hint}"),
+                );
             }
-            problem = problem.fix("Browse matching packages:", format!("nx search {name}"));
+            problem = problem.fix("Browse matching packages:", format!("kuiper search {name}"));
             Err(problem.into())
         }
     }
@@ -261,11 +264,11 @@ fn run(
         if !refresh {
             match Catalog::load(&cached) {
                 Ok(catalog) => return Ok(catalog),
-                Err(nx_store::Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(kuiper_store::Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e).context("loading the catalog"),
             }
         }
-        let url = std::env::var("NX_CATALOG_URL").unwrap_or_else(|_| DEFAULT_URL.into());
+        let url = std::env::var("KUIPER_CATALOG_URL").unwrap_or_else(|_| DEFAULT_URL.into());
         Catalog::refresh(fetcher, &url, save.then_some(cached.as_path()))
             .context("refreshing the catalog")
     };

@@ -1,4 +1,4 @@
-//! Terminal output for nx.
+//! Terminal output for kuiper.
 
 use std::cell::{Cell, RefCell};
 use std::fmt::Display;
@@ -141,7 +141,7 @@ impl Stream {
         }
     }
 
-    /// Writes one indented line. A closed pipe (`nx list | head -1`) is not
+    /// Writes one indented line. A closed pipe (`kuiper list | head -1`) is not
     /// an error worth reporting, so write failures are dropped.
     pub fn line(&mut self, text: impl Display) {
         self.live.clear();

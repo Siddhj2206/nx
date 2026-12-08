@@ -4,10 +4,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-pub(crate) const MANAGED: &str = ".nx-managed";
+pub(crate) const MANAGED: &str = ".kuiper-managed";
 
 /// The closure in each lockfile was computed from verified narinfos on install.
-/// Only collect paths nx created, leaving any pre-existing store content alone.
+/// Only collect paths kuiper created, leaving any pre-existing store content alone.
 pub fn unreachable(
     store: &Path,
     closures: impl IntoIterator<Item = BTreeSet<String>>,

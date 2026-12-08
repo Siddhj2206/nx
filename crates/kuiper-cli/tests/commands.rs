@@ -1,13 +1,13 @@
-use nx_store::catalog::{Catalog, Package};
+use kuiper_store::catalog::{Catalog, Package};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
-fn nx(data: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_nx"));
+fn kuiper(data: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kuiper"));
     command
-        .env("NX_DATA_DIR", data)
-        .env("NX_CATALOG_URL", "offline://no-network")
+        .env("KUIPER_DATA_DIR", data)
+        .env("KUIPER_CATALOG_URL", "offline://no-network")
         .env("NO_COLOR", "1");
     command
 }
@@ -28,20 +28,22 @@ fn cached_catalog_is_available_from_the_binary() -> Result<(), Box<dyn std::erro
         },
     )]));
     catalog.save(&data.join("catalog.json.zst"))?;
-    let output = nx(data).args(["search", "ReCurSive"]).output()?;
+    let output = kuiper(data).args(["search", "ReCurSive"]).output()?;
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout)?;
     assert!(stdout.contains("ripgrep") && stdout.contains("15"));
-    let output = nx(data).args(["search", "ReCurSive", "--json"]).output()?;
+    let output = kuiper(data)
+        .args(["search", "ReCurSive", "--json"])
+        .output()?;
     assert!(output.status.success());
     assert!(String::from_utf8(output.stdout)?.contains("\"attr\": \"ripgrep\""));
-    let output = nx(data).args(["info", "ripgre"]).output()?;
+    let output = kuiper(data).args(["info", "ripgre"]).output()?;
     assert!(!output.status.success());
     assert!(String::from_utf8(output.stderr)?.contains("Did you mean ripgrep?"));
-    let output = nx(data).args(["info", "rg"]).output()?;
+    let output = kuiper(data).args(["info", "rg"]).output()?;
     assert!(output.status.success());
     assert!(String::from_utf8(output.stdout)?.contains("ripgrep"));
-    let output = nx(data)
+    let output = kuiper(data)
         .args(["add", "rg", "--dry-run", "--store"])
         .arg(data.join("test-store"))
         .output()?;
@@ -49,8 +51,8 @@ fn cached_catalog_is_available_from_the_binary() -> Result<(), Box<dyn std::erro
     assert!(String::from_utf8(output.stdout)?.contains("Would apply"));
     assert!(!data.join("test-store").exists());
     assert!(!data.join("manifest.toml").exists());
-    let output = nx(data).arg("--version").output()?;
-    assert_eq!(String::from_utf8(output.stdout)?.trim(), "nx 2.0.0");
+    let output = kuiper(data).arg("--version").output()?;
+    assert_eq!(String::from_utf8(output.stdout)?.trim(), "kuiper 2.0.0");
 
     let preinstall_dir = data.join("preinstall.d");
     std::fs::create_dir_all(&preinstall_dir)?;
@@ -58,7 +60,7 @@ fn cached_catalog_is_available_from_the_binary() -> Result<(), Box<dyn std::erro
         preinstall_dir.join("test.toml"),
         "packages = [\"ripgrep\"]\n",
     )?;
-    let output = nx(data)
+    let output = kuiper(data)
         .args(["preinstall", "--dir"])
         .arg(&preinstall_dir)
         .args(["--dry-run", "--store"])
@@ -73,8 +75,8 @@ fn cached_catalog_is_available_from_the_binary() -> Result<(), Box<dyn std::erro
     assert!(stdout.contains("Would apply") && stdout.contains("ripgrep"));
     assert!(!data.join("preinstall.toml").exists());
 
-    let output = nx(data).args(["help", "preinstall"]).output()?;
+    let output = kuiper(data).args(["help", "preinstall"]).output()?;
     assert!(output.status.success());
-    assert!(String::from_utf8(output.stdout)?.contains("nx preinstall"));
+    assert!(String::from_utf8(output.stdout)?.contains("kuiper preinstall"));
     Ok(())
 }

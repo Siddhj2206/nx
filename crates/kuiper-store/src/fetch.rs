@@ -36,7 +36,7 @@ impl Fetcher for ureq::Agent {
 }
 
 pub fn store_dir() -> PathBuf {
-    std::env::var_os("NX_STORE")
+    std::env::var_os("KUIPER_STORE")
         .filter(|p| !p.is_empty())
         .map_or_else(|| STORE_DIR.into(), PathBuf::from)
 }

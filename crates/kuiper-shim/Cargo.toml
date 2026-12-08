@@ -1,5 +1,5 @@
 [package]
-name = "nx-shim"
+name = "kuiper-shim"
 description = "What runs a tool-tier command: finds its store path beside itself and execs it"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "nx-shim"
+name = "kuiper-shim"
 path = "src/main.rs"
 
 [lints]
