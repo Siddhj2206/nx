@@ -1,4 +1,5 @@
 mod help;
+mod preinstall;
 mod profile;
 mod state;
 mod ui;
@@ -11,6 +12,7 @@ use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use nx_store::catalog::{Catalog, DEFAULT_URL, Package};
 use nx_store::fetch::{Fetcher, cache_key, http_agent};
 use state::Installed;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -103,6 +105,18 @@ enum Command {
         #[arg(short = 'n', long)]
         dry_run: bool,
     },
+    /// Install packages declared in preinstall lists
+    Preinstall {
+        /// Directory of .toml preinstall lists (defaults to NX_PREINSTALL_DIR or system preinstall.d)
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+        /// Show changes without applying them
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+        /// Reinstall declared packages even if previously applied and removed
+        #[arg(long)]
+        reapply: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -188,6 +202,40 @@ fn pkg_summary(package: &Package) -> String {
     parts.join(" · ")
 }
 
+fn insert_package(
+    lock: &mut state::Lock,
+    changes: &mut Vec<(&'static str, String, String, String)>,
+    attr: &str,
+    package: &Package,
+    force: bool,
+) {
+    if let Some(installed) = lock.packages.get_mut(attr) {
+        if force && !installed.force {
+            installed.force = true;
+            changes.push((
+                ui::SYM_ADDED,
+                attr.into(),
+                installed.package.version.clone(),
+                "--force".into(),
+            ));
+        }
+    } else {
+        lock.packages.insert(
+            attr.into(),
+            Installed {
+                package: package.clone(),
+                force,
+            },
+        );
+        changes.push((
+            ui::SYM_ADDED,
+            attr.into(),
+            package.version.clone(),
+            pkg_summary(package),
+        ));
+    }
+}
+
 fn run(
     command: Command,
     data: &Path,
@@ -202,6 +250,7 @@ fn run(
         Command::Add { dry_run: false, .. }
             | Command::Remove { dry_run: false, .. }
             | Command::Upgrade { dry_run: false }
+            | Command::Preinstall { dry_run: false, .. }
             | Command::Search { .. }
             | Command::Info { .. }
     );
@@ -222,6 +271,7 @@ fn run(
     };
 
     let mut changes: Vec<(&'static str, String, String, String)> = Vec::new();
+    let mut record_applied: Option<BTreeSet<String>> = None;
     let mut lock = active
         .map(|n| state::read_lock(data, n))
         .transpose()?
@@ -235,31 +285,7 @@ fn run(
             let catalog = load(false, !dry_run)?;
             for name in package {
                 let (attr, package) = resolve_with_hint(&catalog, &name)?;
-                if let Some(installed) = lock.packages.get_mut(attr) {
-                    if force && !installed.force {
-                        installed.force = true;
-                        changes.push((
-                            ui::SYM_ADDED,
-                            attr.into(),
-                            installed.package.version.clone(),
-                            "--force".into(),
-                        ));
-                    }
-                } else {
-                    lock.packages.insert(
-                        attr.into(),
-                        Installed {
-                            package: package.clone(),
-                            force,
-                        },
-                    );
-                    changes.push((
-                        ui::SYM_ADDED,
-                        attr.into(),
-                        package.version.clone(),
-                        pkg_summary(package),
-                    ));
-                }
+                insert_package(&mut lock, &mut changes, attr, package, force);
             }
             dry_run
         }
@@ -499,9 +525,52 @@ fn run(
             return Ok(());
         }
         Command::Gc { keep, dry_run } => return state::collect(data, store, keep, dry_run, ui),
+        Command::Preinstall {
+            dir,
+            dry_run,
+            reapply,
+        } => {
+            let declared = preinstall::declared(dir.as_deref())?;
+            if declared.is_empty() {
+                ui.done("Everything is up to date");
+                return Ok(());
+            }
+            let mut applied = preinstall::read_applied(data)?;
+            let candidates: Vec<String> = declared
+                .into_iter()
+                .filter(|p| reapply || !applied.contains(p))
+                .collect();
+            if candidates.is_empty() {
+                ui.done("Everything is up to date");
+                return Ok(());
+            }
+            let pending: Vec<&String> = candidates
+                .iter()
+                .filter(|p| !lock.packages.contains_key(p.as_str()))
+                .collect();
+            if !pending.is_empty() {
+                let had_cache = cached.exists();
+                let mut catalog = load(false, !dry_run)?;
+                if had_cache && pending.iter().any(|name| catalog.resolve(name).is_err()) {
+                    ui.step("Refreshing the catalog");
+                    catalog = load(true, !dry_run)?;
+                }
+                for name in &pending {
+                    let (attr, package) = resolve_with_hint(&catalog, name)?;
+                    insert_package(&mut lock, &mut changes, attr, package, false);
+                    applied.insert(attr.into());
+                }
+            }
+            applied.extend(candidates);
+            record_applied = Some(applied);
+            dry_run
+        }
     };
 
     if changes.is_empty() {
+        if !dry_run && let Some(applied) = record_applied {
+            preinstall::write_applied(data, &applied)?;
+        }
         ui.done("Everything is up to date");
         return Ok(());
     }
@@ -547,6 +616,9 @@ fn run(
     }
     if !dry_run {
         let n = state::publish(data, store, lock.packages, fetcher, key, ui)?;
+        if let Some(applied) = record_applied {
+            preinstall::write_applied(data, &applied)?;
+        }
         let elapsed = started.elapsed().as_secs_f32();
         ui.done(format_args!("Activated generation {n} ({elapsed:.1}s)"));
     }

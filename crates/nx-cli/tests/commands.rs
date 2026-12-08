@@ -51,5 +51,30 @@ fn cached_catalog_is_available_from_the_binary() -> Result<(), Box<dyn std::erro
     assert!(!data.join("manifest.toml").exists());
     let output = nx(data).arg("--version").output()?;
     assert_eq!(String::from_utf8(output.stdout)?.trim(), "nx 2.0.0");
+
+    let preinstall_dir = data.join("preinstall.d");
+    std::fs::create_dir_all(&preinstall_dir)?;
+    std::fs::write(
+        preinstall_dir.join("test.toml"),
+        "packages = [\"ripgrep\"]\n",
+    )?;
+    let output = nx(data)
+        .args(["preinstall", "--dir"])
+        .arg(&preinstall_dir)
+        .args(["--dry-run", "--store"])
+        .arg(data.join("test-store"))
+        .output()?;
+    assert!(
+        output.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout)?;
+    assert!(stdout.contains("Would apply") && stdout.contains("ripgrep"));
+    assert!(!data.join("preinstall.toml").exists());
+
+    let output = nx(data).args(["help", "preinstall"]).output()?;
+    assert!(output.status.success());
+    assert!(String::from_utf8(output.stdout)?.contains("nx preinstall"));
     Ok(())
 }

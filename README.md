@@ -31,6 +31,7 @@ Mercury's host desktop binaries.
 nx add <pkg>…        install packages (aliases: i, install)
 nx remove <pkg>…     remove packages (aliases: rm, uninstall)
 nx upgrade           refresh nixpkgs-unstable catalog & upgrade (aliases: up, update)
+nx preinstall        install packages declared in preinstall.d/*.toml lists
 nx rollback [N]      switch back to an earlier generation
 nx search <query>    search nixpkgs-unstable (aliases: s, find)
 nx list              list installed packages (alias: ls)
