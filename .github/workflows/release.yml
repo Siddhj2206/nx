@@ -29,3 +29,19 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             dist/*.tar.gz dist/SHA256SUMS
+      - name: Notify Mercury of new release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.MERCURY_DISPATCH_TOKEN }}
+          MERCURY_REPO: ${{ github.repository_owner }}/mercury
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::MERCURY_DISPATCH_TOKEN not set; skipping Mercury upstream-release dispatch."
+            exit 0
+          fi
+          gh api "repos/${MERCURY_REPO}/dispatches" \
+            -f event_type=upstream-release \
+            -f "client_payload[source]=nx" \
+            -f "client_payload[group]=routine" \
+            -f "client_payload[tag]=${TAG}"

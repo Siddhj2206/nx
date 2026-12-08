@@ -1,0 +1,21 @@
+name: Bug report
+description: Report a defect or regression
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction / logs
+      description: Steps to reproduce, command output, or relevant logs.
+  - type: input
+    id: related
+    attributes:
+      label: Related cross-repo issues / PRs
+      placeholder: e.g. Siddhj2206/mercury#123
