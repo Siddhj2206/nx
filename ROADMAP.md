@@ -1,4 +1,6 @@
-# nx v2 Roadmap
+# nx v2 Architecture & Non-Goals
+
+> **Live roadmap & task tracking** live on the **[Mercury Stack](https://github.com/users/Siddhj2206/projects/1)** GitHub Project and [nx Issues](https://github.com/Siddhj2206/nx/issues). This document captures `nx` v2's architecture and explicit non-goals rather than a duplicate checklist.
 
 `nx` v2 is a fast, unprivileged package manager for [Mercury](https://github.com/Siddhj2206/mercury), backed directly by `nixpkgs-unstable`'s binary cache (`cache.nixos.org`).
 
@@ -35,27 +37,3 @@
 - No Nix daemon, Nix flakes, or per-directory environments.
 - No containers / Podman / Distrobox orchestration inside `nx`.
 - No `aarch64` support (Mercury is `x86_64` only).
-
-## Phases
-
-### Phase 1: Strip v1 & build core v2 (`nx-store`, `nx-shim`, `nx-cli`)
-- Remove v1 Fedora/RPM/daemon/systemd/polkit crates and files.
-- Keep `crates/nx-shim` and v1's clean terminal UI (`ui.rs`, `help.rs`, `Problem`).
-- Promote `spike/nixless` into `crates/nx-store` (closure fetch, Ed25519 + hash verification, atomic NAR unpack, catalog loading/search, store GC).
-- Implement the v2 CLI commands in `crates/nx-cli`:
-  - `nx add <pkg>…` (supports `--dry-run`, auto-fetches `dev` output when present, builds new generation, flips `current` atomically)
-  - `nx remove <pkg>…`
-  - `nx upgrade` (refreshes catalog, updates installed packages to latest `nixpkgs-unstable`)
-  - `nx rollback [N]`
-  - `nx search <query>`
-  - `nx list` / `nx info <pkg>` / `nx generations`
-  - `nx gc` (prunes old generations + unreferenced store paths)
-- Unit & integration tests running completely offline against local fixtures/temp dirs (no network, no root).
-
-### Phase 2: Daily catalog CI & release tarball
-- Promote `spike/v2-catalog` into `scripts/build-catalog.py` + `.github/workflows/catalog.yml` (includes `dev` outputs, publishes `catalog.json.zst` daily).
-- Clean `.github/workflows/ci.yml` (`cargo fmt`, `cargo clippy -D warnings`, `cargo test`) and `release.yml` (static `x86_64` tarball with `nx`, `nx-shim`, `shell/nx.sh`).
-
-### Phase 3: Mercury integration
-- Package `nx` v2 in Mercury as a BuildStream element (`elements/system/nx.bst`) and source `shell/nx.sh` in Mercury's desktop environment.
-- Smoke-test on Mercury: `nx add ripgrep` + `nx add libxkbcommon sdl3` + `cargo build` + Vulkan app run on host.
