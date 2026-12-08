@@ -2,6 +2,12 @@
 
 Fast, unprivileged `nixpkgs-unstable` package manager for Mercury (`x86_64-linux`), in Rust. See [ROADMAP.md](ROADMAP.md) for the architecture and explicit non-goals.
 
+## Stack boundaries
+
+- **`nx` (this repo)** — unprivileged user package layer backed by `nixpkgs-unstable` (`cache.nixos.org`). Owns daily CLI tools and C/Rust/gamedev libraries.
+- **`mercury` (`../mercury`)** — immutable bootc base OS: kernel, drivers, boot/Secure Boot, systemd services, portals, and core desktop/container plumbing.
+- **`triton` (`../triton`)** — graphical desktop/UI layer: shell, panel, launcher, notifications, greeter, lock screen, settings, and system monitor.
+
 ## Hard rules
 
 - **Keep it simple and flat**: 3 crates only (`nx-store`, `nx-shim`, `nx-cli`). Do not invent extra crates, traits, daemons, IPC protocols, or plugin systems.
