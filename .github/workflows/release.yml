@@ -4,23 +4,24 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up the static Linux target
         run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools
-          rustup update stable --no-self-update
-          rustup target add --toolchain stable x86_64-unknown-linux-musl
+          rustup target add x86_64-unknown-linux-musl
       - run: dev/dist "$GITHUB_REF_NAME" dist
         env:
-          RUSTUP_TOOLCHAIN: stable
           CC_x86_64_unknown_linux_musl: musl-gcc
       - name: Publish
         env:
@@ -28,5 +29,3 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             dist/*.tar.gz dist/SHA256SUMS
-    permissions:
-      contents: write
