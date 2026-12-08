@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "2.0.0"
 edition = "2024"
 license-file = "LICENSE"
-repository = "https://github.com/Siddhj2206/nx"
+repository = "https://github.com/projectsolstice/nx"
 rust-version = "1.90"
 
 [workspace.lints.rust]

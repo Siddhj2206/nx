@@ -1,8 +1,8 @@
 # nx v2 Architecture & Non-Goals
 
-> **Live roadmap & task tracking** live on the **[Mercury Stack](https://github.com/users/Siddhj2206/projects/1)** GitHub Project and [nx Issues](https://github.com/Siddhj2206/nx/issues). This document captures `nx` v2's architecture and explicit non-goals rather than a duplicate checklist.
+> **Live roadmap & task tracking** live on the **[Project Solstice](https://github.com/orgs/projectsolstice/projects/1)** GitHub Project and [nx Issues](https://github.com/projectsolstice/nx/issues). This document captures `nx` v2's architecture and explicit non-goals rather than a duplicate checklist.
 
-`nx` v2 is a fast, unprivileged package manager for [Mercury](https://github.com/Siddhj2206/mercury), backed directly by `nixpkgs-unstable`'s binary cache (`cache.nixos.org`).
+`nx` v2 is a fast, unprivileged package manager for [Mercury](https://github.com/projectsolstice/mercury), backed directly by `nixpkgs-unstable`'s binary cache (`cache.nixos.org`).
 
 **Goal**: Homebrew done right — instant installs, zero reboots, zero Nix daemon, zero custom package maintenance — for both daily CLI tools (`nx add ripgrep`) and C/Rust/gamedev libraries (`nx add libxkbcommon sdl3 shaderc`).
 
