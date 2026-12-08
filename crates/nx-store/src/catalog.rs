@@ -7,7 +7,7 @@ use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 
 pub const DEFAULT_URL: &str =
-    "https://github.com/Siddhj2206/nx/releases/download/catalog-latest/catalog.json.zst";
+    "https://github.com/projectsolstice/nx/releases/download/catalog-latest/catalog.json.zst";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Package {

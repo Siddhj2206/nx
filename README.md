@@ -1,6 +1,6 @@
 # nx
 
-A fast, unprivileged `nixpkgs-unstable` package manager for [Mercury](https://github.com/Siddhj2206/mercury).
+A fast, unprivileged `nixpkgs-unstable` package manager for [Mercury](https://github.com/projectsolstice/mercury).
 
 `nx` installs prebuilt binary closures directly from `cache.nixos.org` — no Nix daemon, no reboots, no containers — for both daily CLI tools and C/Rust/gamedev libraries.
 
