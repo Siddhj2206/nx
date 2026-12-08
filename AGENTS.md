@@ -1,6 +1,6 @@
 # nx
 
-Fast, unprivileged `nixpkgs-unstable` package manager for Mercury (`x86_64-linux`), in Rust. See [ROADMAP.md](ROADMAP.md) for the architecture and explicit non-goals.
+Fast, unprivileged `nixpkgs-unstable` package manager for Mercury (`x86_64-linux`), in Rust. Live work tracking lives on the **[Mercury Stack](https://github.com/users/Siddhj2206/projects/1)** GitHub Project and repository Issues (architecture and non-goals in [ROADMAP.md](ROADMAP.md)).
 
 ## Stack boundaries
 
@@ -28,6 +28,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-## Commits
+## Commits & Tracking
 
-Conventional Commits (`feat`, `fix`, `chore`, `refactor`, `docs`, `test`) ending with `Assisted-by: <Model> via <Tool>`.
+- Conventional Commits (`feat`, `fix`, `chore`, `refactor`, `docs`, `test`) ending with `Assisted-by: <Model> via <Tool>`.
+- Open `nx` bugs/features as GitHub Issues in this repo (or in `mercury` with `cross-repo` + sub-issues when spanning repos). Link `Closes #<n>` in PRs so **[Mercury Stack](https://github.com/users/Siddhj2206/projects/1)** auto-updates; do not duplicate live checklists in markdown.
